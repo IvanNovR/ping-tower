@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"ping-tower/internal/config"
+	"ping-tower/internal/db"
 	transporthttp "ping-tower/internal/http"
 	"ping-tower/internal/http/handlers"
 )
@@ -30,6 +31,31 @@ func main() {
 	applicationConfig, err := config.Load()
 	if err != nil {
 		logger.Error("failed to load config", "error", err)
+		os.Exit(1)
+	}
+
+	postgresDatabase, err := db.NewPostgres(applicationConfig.Postgres)
+	if err != nil {
+		logger.Error("failed to initialize postgres", "error", err)
+		os.Exit(1)
+	}
+
+	redisClient, err := db.NewRedis(applicationConfig.Redis)
+	if err != nil {
+		logger.Error("failed to initialize redis", "error", err)
+		os.Exit(1)
+	}
+	logger.Info("redis initialized")
+
+	if migrateErr := db.AutoMigrate(postgresDatabase); migrateErr != nil {
+		logger.Error("failed to run automigrate", "error", migrateErr)
+		os.Exit(1)
+	}
+	logger.Info("postgres initialized and automigrate completed")
+
+	sqlDatabase, err := postgresDatabase.DB()
+	if err != nil {
+		logger.Error("failed to get sql db handle", "error", err)
 		os.Exit(1)
 	}
 
@@ -66,6 +92,14 @@ func main() {
 	if shutdownErr := apiServer.Shutdown(shutdownContext); shutdownErr != nil {
 		logger.Error("failed to shutdown api server gracefully", "error", shutdownErr)
 		os.Exit(1)
+	}
+
+	if closeErr := sqlDatabase.Close(); closeErr != nil {
+		logger.Error("failed to close postgres connection", "error", closeErr)
+	}
+
+	if closeErr := redisClient.Close(); closeErr != nil {
+		logger.Error("failed to close redis connection", "error", closeErr)
 	}
 
 	logger.Info("api server stopped")
