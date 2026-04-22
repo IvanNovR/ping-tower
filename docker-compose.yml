@@ -1,0 +1,71 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ping-tower-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      API__PORT: ${API__PORT:-8080}
+      POSTGRES__HOST: ${POSTGRES__HOST:-postgres}
+      POSTGRES__PORT: ${POSTGRES__PORT:-5432}
+      POSTGRES__USER: ${POSTGRES__USER:-pingtower}
+      POSTGRES__PASSWORD: ${POSTGRES__PASSWORD:-pingtower}
+      POSTGRES__DB_NAME: ${POSTGRES__DB_NAME:-pingtower}
+      POSTGRES__SSL_MODE: ${POSTGRES__SSL_MODE:-disable}
+      REDIS__HOST: ${REDIS__HOST:-redis}
+      REDIS__PORT: ${REDIS__PORT:-6379}
+      REDIS__PASSWORD: ${REDIS__PASSWORD:-}
+      REDIS__DB: ${REDIS__DB:-0}
+      JWT__SECRET: ${JWT__SECRET:-change_me_in_production}
+      JWT__ACCESS_TTL_SEC: ${JWT__ACCESS_TTL_SEC:-86400}
+      JWT__REFRESH_TTL_SEC: ${JWT__REFRESH_TTL_SEC:-604800}
+      JWT__ISSUER: ${JWT__ISSUER:-ping-tower}
+      JWT__AUDIENCE: ${JWT__AUDIENCE:-ping-tower-users}
+      TELEGRAM__TOKEN: ${TELEGRAM__TOKEN:-}
+      TELEGRAM__CHAT_ID: ${TELEGRAM__CHAT_ID:-}
+    ports:
+      - "${API__PORT:-8080}:8080"
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: ping-tower-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES__USER:-pingtower}
+      POSTGRES_PASSWORD: ${POSTGRES__PASSWORD:-pingtower}
+      POSTGRES_DB: ${POSTGRES__DB_NAME:-pingtower}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES__USER:-pingtower} -d ${POSTGRES__DB_NAME:-pingtower}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: ping-tower-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+

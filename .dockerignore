@@ -1,0 +1,10 @@
+.git
+.gitignore
+.github
+.idea
+docs
+*.iml
+.env
+.env.*
+**/*_test.go
+
