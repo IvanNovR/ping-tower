@@ -16,9 +16,7 @@ import (
 	"ping-tower/internal/db"
 	transporthttp "ping-tower/internal/http"
 	"ping-tower/internal/http/handlers"
-	alertservice "ping-tower/internal/service/alert"
-	authservice "ping-tower/internal/service/auth"
-	targetservice "ping-tower/internal/service/target"
+	"ping-tower/internal/service"
 )
 
 const (
@@ -57,9 +55,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	alertService := alertservice.NewService(postgresDatabase)
-	authService := authservice.NewService(logger, postgresDatabase, redisClient, tokenManager)
-	targetService := targetservice.NewService(postgresDatabase)
+	alertService := service.NewAlertService(postgresDatabase)
+	authService := service.NewUserService(logger, postgresDatabase, redisClient, tokenManager)
+	targetService := service.NewTargetService(postgresDatabase)
 
 	if migrateErr := db.AutoMigrate(postgresDatabase); migrateErr != nil {
 		logger.Error("failed to run automigrate", "error", migrateErr)

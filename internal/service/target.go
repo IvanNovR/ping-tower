@@ -1,4 +1,4 @@
-package target
+package service
 
 import (
 	"context"
@@ -29,11 +29,11 @@ var (
 )
 
 const (
-	minimumIntervalSec = 10
-	minimumTimeoutSec  = 1
-	defaultHTTPMethod  = "GET"
-	defaultListLimit   = 20
-	maximumListLimit   = 100
+	minimumIntervalSec     = 10
+	minimumTimeoutSec      = 1
+	defaultHTTPMethod      = "GET"
+	defaultTargetListLimit = 20
+	maximumTargetListLimit = 100
 )
 
 var allowedHTTPMethods = map[string]struct{}{
@@ -72,18 +72,18 @@ type Stats struct {
 	Errors        int64   `json:"errors"`
 }
 
-// Service provides target use-cases.
-type Service struct {
+// TargetService provides target use-cases.
+type TargetService struct {
 	targetRepository *repository.TargetRepository
 }
 
-// NewService creates target service.
-func NewService(database *gorm.DB) *Service {
-	return &Service{targetRepository: repository.NewTargetRepository(database)}
+// NewTargetService creates target service.
+func NewTargetService(database *gorm.DB) *TargetService {
+	return &TargetService{targetRepository: repository.NewTargetRepository(database)}
 }
 
 // Create creates a monitoring target owned by the provided user.
-func (service *Service) Create(context context.Context, ownerID string, input CreateInput) (*models.Target, error) {
+func (service *TargetService) Create(context context.Context, ownerID string, input CreateInput) (*models.Target, error) {
 	normalizedName := strings.TrimSpace(input.Name)
 	normalizedURL := strings.TrimSpace(input.URL)
 	normalizedMethod := strings.ToUpper(strings.TrimSpace(input.Method))
@@ -123,8 +123,8 @@ func (service *Service) Create(context context.Context, ownerID string, input Cr
 }
 
 // List returns targets visible for the current user.
-func (service *Service) List(context context.Context, userID string, role string, limit int, offset int) ([]models.Target, error) {
-	effectiveLimit, effectiveOffset := normalizePagination(limit, offset)
+func (service *TargetService) List(context context.Context, userID string, role string, limit int, offset int) ([]models.Target, error) {
+	effectiveLimit, effectiveOffset := normalizeTargetPagination(limit, offset)
 	if role == models.UserRoleAdmin {
 		return service.targetRepository.ListAll(context, effectiveLimit, effectiveOffset)
 	}
@@ -133,7 +133,7 @@ func (service *Service) List(context context.Context, userID string, role string
 }
 
 // GetStats returns target stats for the last 24 hours with access validation.
-func (service *Service) GetStats(context context.Context, userID string, role string, targetID string) (*Stats, error) {
+func (service *TargetService) GetStats(context context.Context, userID string, role string, targetID string) (*Stats, error) {
 	target, findErr := service.targetRepository.FindByID(context, targetID)
 	if findErr != nil {
 		if errors.Is(findErr, gorm.ErrRecordNotFound) {
@@ -159,7 +159,7 @@ func (service *Service) GetStats(context context.Context, userID string, role st
 }
 
 // Update edits target fields for owner/admin.
-func (service *Service) Update(context context.Context, userID string, role string, targetID string, input UpdateInput) (*models.Target, error) {
+func (service *TargetService) Update(context context.Context, userID string, role string, targetID string, input UpdateInput) (*models.Target, error) {
 	target, findErr := service.targetRepository.FindByID(context, targetID)
 	if findErr != nil {
 		if errors.Is(findErr, gorm.ErrRecordNotFound) {
@@ -238,7 +238,7 @@ func (service *Service) Update(context context.Context, userID string, role stri
 }
 
 // Delete permanently removes target for owner/admin.
-func (service *Service) Delete(context context.Context, userID string, role string, targetID string) error {
+func (service *TargetService) Delete(context context.Context, userID string, role string, targetID string) error {
 	target, findErr := service.targetRepository.FindByID(context, targetID)
 	if findErr != nil {
 		if errors.Is(findErr, gorm.ErrRecordNotFound) {
@@ -291,13 +291,13 @@ func isValidTargetURL(rawURL string) bool {
 	return parsedURL.Scheme == "http" || parsedURL.Scheme == "https"
 }
 
-func normalizePagination(limit int, offset int) (int, int) {
+func normalizeTargetPagination(limit int, offset int) (int, int) {
 	effectiveLimit := limit
 	if effectiveLimit <= 0 {
-		effectiveLimit = defaultListLimit
+		effectiveLimit = defaultTargetListLimit
 	}
-	if effectiveLimit > maximumListLimit {
-		effectiveLimit = maximumListLimit
+	if effectiveLimit > maximumTargetListLimit {
+		effectiveLimit = maximumTargetListLimit
 	}
 
 	effectiveOffset := offset

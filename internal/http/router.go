@@ -20,18 +20,18 @@ func NewRouter(logger *slog.Logger, apiHandlers *handlers.Handler, tokenManager 
 
 	apiV1Routes := routerEngine.Group("/api/v1")
 	{
-		authRoutes := apiV1Routes.Group("/auth")
+		userRoutes := apiV1Routes.Group("/user")
 		{
-			authRoutes.POST("/register", apiHandlers.AuthRegister)
-			authRoutes.POST("/login", apiHandlers.AuthLogin)
-			authRoutes.POST("/refresh", apiHandlers.AuthRefresh)
-			authRoutes.POST("/logout", middleware.RequireAccessToken(logger, tokenManager), apiHandlers.AuthLogout)
+			userRoutes.POST("/register", apiHandlers.UserRegister)
+			userRoutes.POST("/login", apiHandlers.UserLogin)
+			userRoutes.POST("/refresh", apiHandlers.UserRefresh)
+			userRoutes.POST("/logout", middleware.RequireAccessToken(logger, tokenManager), apiHandlers.UserLogout)
 		}
 
 		protectedRoutes := apiV1Routes.Group("")
 		protectedRoutes.Use(middleware.RequireAccessToken(logger, tokenManager))
 
-		adminRoutes := protectedRoutes.Group("/auth/admin")
+		adminRoutes := protectedRoutes.Group("/admin")
 		adminRoutes.Use(middleware.RequireAdmin())
 		{
 			adminRoutes.PATCH("/users/:id", apiHandlers.AdminUpdateUser)

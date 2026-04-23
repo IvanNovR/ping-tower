@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	targetservice "ping-tower/internal/service/target"
+	"ping-tower/internal/service"
 )
 
 type createTargetRequest struct {
@@ -42,7 +42,7 @@ func (handler *Handler) CreateTarget(context *gin.Context) {
 		return
 	}
 
-	createdTarget, createErr := handler.targetService.Create(context.Request.Context(), userID, targetservice.CreateInput{
+	createdTarget, createErr := handler.targetService.Create(context.Request.Context(), userID, service.CreateInput{
 		Name:        request.Name,
 		URL:         request.URL,
 		Method:      request.Method,
@@ -50,7 +50,7 @@ func (handler *Handler) CreateTarget(context *gin.Context) {
 		TimeoutSec:  request.TimeoutSec,
 	})
 	if createErr != nil {
-		if errors.Is(createErr, targetservice.ErrInvalidTargetInput) {
+		if errors.Is(createErr, service.ErrInvalidTargetInput) {
 			writeError(context, http.StatusBadRequest, "invalid target payload")
 			return
 		}
@@ -103,12 +103,12 @@ func (handler *Handler) GetTargetStats(context *gin.Context) {
 
 	stats, statsErr := handler.targetService.GetStats(context.Request.Context(), userID, role, targetID)
 	if statsErr != nil {
-		if errors.Is(statsErr, targetservice.ErrTargetNotFound) {
+		if errors.Is(statsErr, service.ErrTargetNotFound) {
 			writeError(context, http.StatusNotFound, "target not found")
 			return
 		}
 
-		if errors.Is(statsErr, targetservice.ErrTargetAccessDenied) {
+		if errors.Is(statsErr, service.ErrTargetAccessDenied) {
 			writeError(context, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -141,7 +141,7 @@ func (handler *Handler) UpdateTarget(context *gin.Context) {
 		return
 	}
 
-	updatedTarget, updateErr := handler.targetService.Update(context.Request.Context(), userID, role, targetID, targetservice.UpdateInput{
+	updatedTarget, updateErr := handler.targetService.Update(context.Request.Context(), userID, role, targetID, service.UpdateInput{
 		Name:        request.Name,
 		URL:         request.URL,
 		Method:      request.Method,
@@ -150,17 +150,17 @@ func (handler *Handler) UpdateTarget(context *gin.Context) {
 		IsActive:    request.IsActive,
 	})
 	if updateErr != nil {
-		if errors.Is(updateErr, targetservice.ErrEmptyTargetUpdate) || errors.Is(updateErr, targetservice.ErrInvalidTargetUpdate) {
+		if errors.Is(updateErr, service.ErrEmptyTargetUpdate) || errors.Is(updateErr, service.ErrInvalidTargetUpdate) {
 			writeError(context, http.StatusBadRequest, "invalid target update payload")
 			return
 		}
 
-		if errors.Is(updateErr, targetservice.ErrTargetNotFound) {
+		if errors.Is(updateErr, service.ErrTargetNotFound) {
 			writeError(context, http.StatusNotFound, "target not found")
 			return
 		}
 
-		if errors.Is(updateErr, targetservice.ErrTargetAccessDenied) {
+		if errors.Is(updateErr, service.ErrTargetAccessDenied) {
 			writeError(context, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -189,12 +189,12 @@ func (handler *Handler) DeleteTarget(context *gin.Context) {
 
 	deleteErr := handler.targetService.Delete(context.Request.Context(), userID, role, targetID)
 	if deleteErr != nil {
-		if errors.Is(deleteErr, targetservice.ErrTargetNotFound) {
+		if errors.Is(deleteErr, service.ErrTargetNotFound) {
 			writeError(context, http.StatusNotFound, "target not found")
 			return
 		}
 
-		if errors.Is(deleteErr, targetservice.ErrTargetAccessDenied) {
+		if errors.Is(deleteErr, service.ErrTargetAccessDenied) {
 			writeError(context, http.StatusForbidden, "forbidden")
 			return
 		}

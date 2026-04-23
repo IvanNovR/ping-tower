@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	authservice "ping-tower/internal/service/auth"
+	"ping-tower/internal/service"
 )
 
 type loginRequest struct {
@@ -30,8 +30,8 @@ type adminUpdateUserRequest struct {
 	Role     *string `json:"role"`
 }
 
-// AuthRegister handles new user registration.
-func (handler *Handler) AuthRegister(context *gin.Context) {
+// UserRegister handles new user registration.
+func (handler *Handler) UserRegister(context *gin.Context) {
 	var request registerRequest
 	if bindErr := context.ShouldBindJSON(&request); bindErr != nil {
 		writeError(context, http.StatusBadRequest, "invalid request body")
@@ -50,14 +50,14 @@ func (handler *Handler) AuthRegister(context *gin.Context) {
 		return
 	}
 
-	tokenPair, registerErr := handler.authService.Register(context.Request.Context(), requestEmail, requestPassword)
+	tokenPair, registerErr := handler.userService.Register(context.Request.Context(), requestEmail, requestPassword)
 	if registerErr != nil {
-		if errors.Is(registerErr, authservice.ErrUserAlreadyExists) {
+		if errors.Is(registerErr, service.ErrUserAlreadyExists) {
 			writeError(context, http.StatusBadRequest, "user already exists")
 			return
 		}
 
-		if errors.Is(registerErr, authservice.ErrWeakPassword) {
+		if errors.Is(registerErr, service.ErrWeakPassword) {
 			writeError(context, http.StatusBadRequest, "password must be at least 8 characters")
 			return
 		}
@@ -70,8 +70,8 @@ func (handler *Handler) AuthRegister(context *gin.Context) {
 	context.JSON(http.StatusOK, tokenPair)
 }
 
-// AuthLogin handles user sign-in.
-func (handler *Handler) AuthLogin(context *gin.Context) {
+// UserLogin handles user sign-in.
+func (handler *Handler) UserLogin(context *gin.Context) {
 	var request loginRequest
 	if bindErr := context.ShouldBindJSON(&request); bindErr != nil {
 		writeError(context, http.StatusBadRequest, "invalid request body")
@@ -90,9 +90,9 @@ func (handler *Handler) AuthLogin(context *gin.Context) {
 		return
 	}
 
-	tokenPair, loginErr := handler.authService.Login(context.Request.Context(), requestEmail, requestPassword)
+	tokenPair, loginErr := handler.userService.Login(context.Request.Context(), requestEmail, requestPassword)
 	if loginErr != nil {
-		if errors.Is(loginErr, authservice.ErrInvalidCredentials) {
+		if errors.Is(loginErr, service.ErrInvalidCredentials) {
 			writeError(context, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -105,8 +105,8 @@ func (handler *Handler) AuthLogin(context *gin.Context) {
 	context.JSON(http.StatusOK, tokenPair)
 }
 
-// AuthRefresh handles token refresh.
-func (handler *Handler) AuthRefresh(context *gin.Context) {
+// UserRefresh handles token refresh.
+func (handler *Handler) UserRefresh(context *gin.Context) {
 	var request refreshRequest
 	if bindErr := context.ShouldBindJSON(&request); bindErr != nil {
 		writeError(context, http.StatusBadRequest, "invalid request body")
@@ -119,9 +119,9 @@ func (handler *Handler) AuthRefresh(context *gin.Context) {
 		return
 	}
 
-	tokenPair, refreshErr := handler.authService.Refresh(context.Request.Context(), requestRefreshToken)
+	tokenPair, refreshErr := handler.userService.Refresh(context.Request.Context(), requestRefreshToken)
 	if refreshErr != nil {
-		if errors.Is(refreshErr, authservice.ErrInvalidRefreshToken) {
+		if errors.Is(refreshErr, service.ErrInvalidRefreshToken) {
 			writeError(context, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -134,8 +134,8 @@ func (handler *Handler) AuthRefresh(context *gin.Context) {
 	context.JSON(http.StatusOK, tokenPair)
 }
 
-// AuthLogout handles token revocation.
-func (handler *Handler) AuthLogout(context *gin.Context) {
+// UserLogout handles token revocation.
+func (handler *Handler) UserLogout(context *gin.Context) {
 	var request refreshRequest
 	if bindErr := context.ShouldBindJSON(&request); bindErr != nil {
 		writeError(context, http.StatusBadRequest, "invalid request body")
@@ -160,9 +160,9 @@ func (handler *Handler) AuthLogout(context *gin.Context) {
 		return
 	}
 
-	logoutErr := handler.authService.Logout(context.Request.Context(), userID, requestRefreshToken)
+	logoutErr := handler.userService.Logout(context.Request.Context(), userID, requestRefreshToken)
 	if logoutErr != nil {
-		if errors.Is(logoutErr, authservice.ErrInvalidRefreshToken) {
+		if errors.Is(logoutErr, service.ErrInvalidRefreshToken) {
 			writeError(context, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -194,7 +194,7 @@ func (handler *Handler) AdminUpdateUser(context *gin.Context) {
 		return
 	}
 
-	adminUpdateInput := authservice.AdminUserUpdateInput{}
+	adminUpdateInput := service.AdminUserUpdateInput{}
 	if request.Password != nil {
 		trimmedPassword := strings.TrimSpace(*request.Password)
 		if trimmedPassword == "" {
@@ -213,24 +213,24 @@ func (handler *Handler) AdminUpdateUser(context *gin.Context) {
 		adminUpdateInput.Role = &trimmedRole
 	}
 
-	updateErr := handler.authService.UpdateUserByAdmin(context.Request.Context(), targetUserID, adminUpdateInput)
+	updateErr := handler.userService.UpdateUserByAdmin(context.Request.Context(), targetUserID, adminUpdateInput)
 	if updateErr != nil {
-		if errors.Is(updateErr, authservice.ErrWeakPassword) {
+		if errors.Is(updateErr, service.ErrWeakPassword) {
 			writeError(context, http.StatusBadRequest, "password must be at least 8 characters")
 			return
 		}
 
-		if errors.Is(updateErr, authservice.ErrInvalidRole) {
+		if errors.Is(updateErr, service.ErrInvalidRole) {
 			writeError(context, http.StatusBadRequest, "role must be user or admin")
 			return
 		}
 
-		if errors.Is(updateErr, authservice.ErrEmptyUserUpdate) {
+		if errors.Is(updateErr, service.ErrEmptyUserUpdate) {
 			writeError(context, http.StatusBadRequest, "at least one field is required: password or role")
 			return
 		}
 
-		if errors.Is(updateErr, authservice.ErrUserNotFound) {
+		if errors.Is(updateErr, service.ErrUserNotFound) {
 			writeError(context, http.StatusNotFound, "user not found")
 			return
 		}

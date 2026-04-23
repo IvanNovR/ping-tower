@@ -1,4 +1,4 @@
-package auth
+package service
 
 import (
 	"context"
@@ -41,8 +41,8 @@ const refreshTokenPrefix = "auth:refresh:"
 
 const minPasswordLength = 8
 
-// Service provides auth use-cases.
-type Service struct {
+// UserService provides auth use-cases.
+type UserService struct {
 	logger         *slog.Logger
 	userRepository *repository.UserRepository
 	redisClient    *redis.Client
@@ -55,14 +55,9 @@ type AdminUserUpdateInput struct {
 	Role     *string
 }
 
-// NewService creates auth service.
-func NewService(
-	logger *slog.Logger,
-	database *gorm.DB,
-	redisClient *redis.Client,
-	tokenManager *jwtmanager.Manager,
-) *Service {
-	return &Service{
+// NewUserService creates auth service.
+func NewUserService(logger *slog.Logger, database *gorm.DB, redisClient *redis.Client, tokenManager *jwtmanager.Manager) *UserService {
+	return &UserService{
 		logger:         logger,
 		userRepository: repository.NewUserRepository(database),
 		redisClient:    redisClient,
@@ -71,7 +66,7 @@ func NewService(
 }
 
 // Register creates a new user and issues token pair.
-func (service *Service) Register(context context.Context, email string, password string) (*jwtmanager.TokenPair, error) {
+func (service *UserService) Register(context context.Context, email string, password string) (*jwtmanager.TokenPair, error) {
 	normalizedEmail := strings.ToLower(strings.TrimSpace(email))
 	if len(password) < minPasswordLength {
 		return nil, ErrWeakPassword
@@ -118,7 +113,7 @@ func (service *Service) Register(context context.Context, email string, password
 }
 
 // Login validates credentials and issues token pair.
-func (service *Service) Login(context context.Context, email string, password string) (*jwtmanager.TokenPair, error) {
+func (service *UserService) Login(context context.Context, email string, password string) (*jwtmanager.TokenPair, error) {
 	user, userErr := service.userRepository.FindByEmail(context, strings.ToLower(strings.TrimSpace(email)))
 	if userErr != nil {
 		if errors.Is(userErr, gorm.ErrRecordNotFound) {
@@ -146,7 +141,7 @@ func (service *Service) Login(context context.Context, email string, password st
 }
 
 // Refresh rotates refresh token and issues a new token pair.
-func (service *Service) Refresh(context context.Context, refreshToken string) (*jwtmanager.TokenPair, error) {
+func (service *UserService) Refresh(context context.Context, refreshToken string) (*jwtmanager.TokenPair, error) {
 	claims, claimsErr := service.tokenManager.ParseAndValidate(refreshToken, jwtmanager.RefreshTokenType)
 	if claimsErr != nil {
 		return nil, ErrInvalidRefreshToken
@@ -174,7 +169,7 @@ func (service *Service) Refresh(context context.Context, refreshToken string) (*
 }
 
 // Logout revokes a refresh token.
-func (service *Service) Logout(context context.Context, userID string, refreshToken string) error {
+func (service *UserService) Logout(context context.Context, userID string, refreshToken string) error {
 	claims, claimsErr := service.tokenManager.ParseAndValidate(refreshToken, jwtmanager.RefreshTokenType)
 	if claimsErr != nil {
 		return ErrInvalidRefreshToken
@@ -193,7 +188,7 @@ func (service *Service) Logout(context context.Context, userID string, refreshTo
 }
 
 // UpdateUserByAdmin updates user password and/or role.
-func (service *Service) UpdateUserByAdmin(context context.Context, targetUserID string, input AdminUserUpdateInput) error {
+func (service *UserService) UpdateUserByAdmin(context context.Context, targetUserID string, input AdminUserUpdateInput) error {
 	if input.Password == nil && input.Role == nil {
 		return ErrEmptyUserUpdate
 	}
@@ -234,7 +229,7 @@ func (service *Service) UpdateUserByAdmin(context context.Context, targetUserID 
 	return nil
 }
 
-func (service *Service) storeRefreshToken(context context.Context, refreshToken string, userID string) error {
+func (service *UserService) storeRefreshToken(context context.Context, refreshToken string, userID string) error {
 	refreshKey := buildRefreshTokenKey(refreshToken)
 	setErr := service.redisClient.Set(context, refreshKey, userID, service.tokenManager.RefreshTTL()).Err()
 	if setErr != nil {
@@ -244,7 +239,7 @@ func (service *Service) storeRefreshToken(context context.Context, refreshToken 
 	return nil
 }
 
-func (service *Service) rotateRefreshToken(context context.Context, oldToken string, newToken string, userID string) error {
+func (service *UserService) rotateRefreshToken(context context.Context, oldToken string, newToken string, userID string) error {
 	oldRefreshKey := buildRefreshTokenKey(oldToken)
 	newRefreshKey := buildRefreshTokenKey(newToken)
 
@@ -259,7 +254,7 @@ func (service *Service) rotateRefreshToken(context context.Context, oldToken str
 	return nil
 }
 
-func (service *Service) revokeRefreshToken(context context.Context, refreshToken string) error {
+func (service *UserService) revokeRefreshToken(context context.Context, refreshToken string) error {
 	refreshKey := buildRefreshTokenKey(refreshToken)
 	deleteErr := service.redisClient.Del(context, refreshKey).Err()
 	if deleteErr != nil {
@@ -269,7 +264,7 @@ func (service *Service) revokeRefreshToken(context context.Context, refreshToken
 	return nil
 }
 
-func (service *Service) isRefreshTokenActive(context context.Context, refreshToken string, expectedUserID string) (bool, error) {
+func (service *UserService) isRefreshTokenActive(context context.Context, refreshToken string, expectedUserID string) (bool, error) {
 	refreshKey := buildRefreshTokenKey(refreshToken)
 	storedUserID, getErr := service.redisClient.Get(context, refreshKey).Result()
 	if getErr != nil {
