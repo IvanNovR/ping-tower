@@ -41,6 +41,8 @@ func NewRouter(logger *slog.Logger, apiHandlers *handlers.Handler, tokenManager 
 		{
 			targetRoutes.POST("", apiHandlers.CreateTarget)
 			targetRoutes.GET("", apiHandlers.ListTargets)
+			targetRoutes.PUT("/:id", apiHandlers.UpdateTarget)
+			targetRoutes.DELETE("/:id", apiHandlers.DeleteTarget)
 			targetRoutes.GET("/:id/stats", apiHandlers.GetTargetStats)
 		}
 

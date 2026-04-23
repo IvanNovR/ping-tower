@@ -1,0 +1,328 @@
+package target
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+
+	"ping-tower/internal/models"
+	"ping-tower/internal/repository"
+)
+
+var (
+	// ErrInvalidTargetInput means target payload is invalid.
+	ErrInvalidTargetInput = errors.New("invalid target input")
+	// ErrInvalidTargetUpdate means target update payload is invalid.
+	ErrInvalidTargetUpdate = errors.New("invalid target update")
+	// ErrEmptyTargetUpdate means no fields were provided for update.
+	ErrEmptyTargetUpdate = errors.New("empty target update")
+	// ErrTargetNotFound means requested target does not exist.
+	ErrTargetNotFound = errors.New("target not found")
+	// ErrTargetAccessDenied means user has no access to requested target.
+	ErrTargetAccessDenied = errors.New("target access denied")
+)
+
+const (
+	minimumIntervalSec = 10
+	minimumTimeoutSec  = 1
+	defaultHTTPMethod  = "GET"
+	defaultListLimit   = 20
+	maximumListLimit   = 100
+)
+
+var allowedHTTPMethods = map[string]struct{}{
+	"GET":     {},
+	"POST":    {},
+	"PUT":     {},
+	"PATCH":   {},
+	"DELETE":  {},
+	"HEAD":    {},
+	"OPTIONS": {},
+}
+
+// CreateInput contains fields required to create a target.
+type CreateInput struct {
+	Name        string
+	URL         string
+	Method      string
+	IntervalSec int
+	TimeoutSec  int
+}
+
+// UpdateInput contains editable target fields.
+type UpdateInput struct {
+	Name        *string
+	URL         *string
+	Method      *string
+	IntervalSec *int
+	TimeoutSec  *int
+	IsActive    *bool
+}
+
+// Stats contains aggregated target statistics.
+type Stats struct {
+	Uptime24h     float64 `json:"uptime_24h"`
+	AvgResponseMS int64   `json:"avg_response_ms"`
+	Errors        int64   `json:"errors"`
+}
+
+// Service provides target use-cases.
+type Service struct {
+	targetRepository *repository.TargetRepository
+}
+
+// NewService creates target service.
+func NewService(database *gorm.DB) *Service {
+	return &Service{targetRepository: repository.NewTargetRepository(database)}
+}
+
+// Create creates a monitoring target owned by the provided user.
+func (service *Service) Create(context context.Context, ownerID string, input CreateInput) (*models.Target, error) {
+	normalizedName := strings.TrimSpace(input.Name)
+	normalizedURL := strings.TrimSpace(input.URL)
+	normalizedMethod := strings.ToUpper(strings.TrimSpace(input.Method))
+	if normalizedMethod == "" {
+		normalizedMethod = defaultHTTPMethod
+	}
+
+	if validationErr := validateCreateInput(normalizedName, normalizedURL, normalizedMethod, input.IntervalSec, input.TimeoutSec); validationErr != nil {
+		return nil, validationErr
+	}
+
+	targetID, targetIDErr := generateTargetID()
+	if targetIDErr != nil {
+		return nil, fmt.Errorf("generate target id: %w", targetIDErr)
+	}
+
+	now := time.Now().UTC()
+	target := &models.Target{
+		ID:          targetID,
+		OwnerID:     ownerID,
+		Name:        normalizedName,
+		URL:         normalizedURL,
+		Method:      normalizedMethod,
+		IntervalSec: input.IntervalSec,
+		TimeoutSec:  input.TimeoutSec,
+		IsActive:    true,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+
+	createErr := service.targetRepository.Create(context, target)
+	if createErr != nil {
+		return nil, fmt.Errorf("create target: %w", createErr)
+	}
+
+	return target, nil
+}
+
+// List returns targets visible for the current user.
+func (service *Service) List(context context.Context, userID string, role string, limit int, offset int) ([]models.Target, error) {
+	effectiveLimit, effectiveOffset := normalizePagination(limit, offset)
+	if role == models.UserRoleAdmin {
+		return service.targetRepository.ListAll(context, effectiveLimit, effectiveOffset)
+	}
+
+	return service.targetRepository.ListByOwner(context, userID, effectiveLimit, effectiveOffset)
+}
+
+// GetStats returns target stats for the last 24 hours with access validation.
+func (service *Service) GetStats(context context.Context, userID string, role string, targetID string) (*Stats, error) {
+	target, findErr := service.targetRepository.FindByID(context, targetID)
+	if findErr != nil {
+		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return nil, ErrTargetNotFound
+		}
+		return nil, fmt.Errorf("find target for stats: %w", findErr)
+	}
+
+	if role != models.UserRoleAdmin && target.OwnerID != userID {
+		return nil, ErrTargetAccessDenied
+	}
+
+	statsRow, statsErr := service.targetRepository.GetStats24h(context, targetID, time.Now().UTC().Add(-24*time.Hour))
+	if statsErr != nil {
+		return nil, fmt.Errorf("get target stats: %w", statsErr)
+	}
+
+	return &Stats{
+		Uptime24h:     statsRow.Uptime24h,
+		AvgResponseMS: statsRow.AvgResponseMS,
+		Errors:        statsRow.Errors,
+	}, nil
+}
+
+// Update edits target fields for owner/admin.
+func (service *Service) Update(context context.Context, userID string, role string, targetID string, input UpdateInput) (*models.Target, error) {
+	target, findErr := service.targetRepository.FindByID(context, targetID)
+	if findErr != nil {
+		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return nil, ErrTargetNotFound
+		}
+		return nil, fmt.Errorf("find target for update: %w", findErr)
+	}
+
+	if role != models.UserRoleAdmin && target.OwnerID != userID {
+		return nil, ErrTargetAccessDenied
+	}
+
+	updates := map[string]interface{}{}
+	if input.Name != nil {
+		trimmedName := strings.TrimSpace(*input.Name)
+		if trimmedName == "" {
+			return nil, ErrInvalidTargetUpdate
+		}
+		updates["name"] = trimmedName
+	}
+
+	if input.URL != nil {
+		trimmedURL := strings.TrimSpace(*input.URL)
+		if !isValidTargetURL(trimmedURL) {
+			return nil, ErrInvalidTargetUpdate
+		}
+		updates["url"] = trimmedURL
+	}
+
+	if input.Method != nil {
+		normalizedMethod := strings.ToUpper(strings.TrimSpace(*input.Method))
+		if _, exists := allowedHTTPMethods[normalizedMethod]; !exists {
+			return nil, ErrInvalidTargetUpdate
+		}
+		updates["method"] = normalizedMethod
+	}
+
+	if input.IntervalSec != nil {
+		if *input.IntervalSec < minimumIntervalSec {
+			return nil, ErrInvalidTargetUpdate
+		}
+		updates["interval_sec"] = *input.IntervalSec
+	}
+
+	if input.TimeoutSec != nil {
+		if *input.TimeoutSec < minimumTimeoutSec {
+			return nil, ErrInvalidTargetUpdate
+		}
+		updates["timeout_sec"] = *input.TimeoutSec
+	}
+
+	if input.IsActive != nil {
+		updates["is_active"] = *input.IsActive
+	}
+
+	if len(updates) == 0 {
+		return nil, ErrEmptyTargetUpdate
+	}
+
+	updates["updated_at"] = time.Now().UTC()
+
+	updateErr := service.targetRepository.UpdateFields(context, targetID, updates)
+	if updateErr != nil {
+		if errors.Is(updateErr, gorm.ErrRecordNotFound) {
+			return nil, ErrTargetNotFound
+		}
+		return nil, fmt.Errorf("update target fields: %w", updateErr)
+	}
+
+	updatedTarget, reloadErr := service.targetRepository.FindByID(context, targetID)
+	if reloadErr != nil {
+		return nil, fmt.Errorf("reload updated target: %w", reloadErr)
+	}
+
+	return updatedTarget, nil
+}
+
+// Delete permanently removes target for owner/admin.
+func (service *Service) Delete(context context.Context, userID string, role string, targetID string) error {
+	target, findErr := service.targetRepository.FindByID(context, targetID)
+	if findErr != nil {
+		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return ErrTargetNotFound
+		}
+		return fmt.Errorf("find target for delete: %w", findErr)
+	}
+
+	if role != models.UserRoleAdmin && target.OwnerID != userID {
+		return ErrTargetAccessDenied
+	}
+
+	deleteErr := service.targetRepository.DeleteByID(context, targetID)
+	if deleteErr != nil {
+		if errors.Is(deleteErr, gorm.ErrRecordNotFound) {
+			return ErrTargetNotFound
+		}
+		return fmt.Errorf("delete target: %w", deleteErr)
+	}
+
+	return nil
+}
+
+func validateCreateInput(name string, rawURL string, method string, intervalSec int, timeoutSec int) error {
+	if name == "" || rawURL == "" {
+		return ErrInvalidTargetInput
+	}
+
+	if !isValidTargetURL(rawURL) {
+		return ErrInvalidTargetInput
+	}
+
+	if _, exists := allowedHTTPMethods[method]; !exists {
+		return ErrInvalidTargetInput
+	}
+
+	if intervalSec < minimumIntervalSec || timeoutSec < minimumTimeoutSec {
+		return ErrInvalidTargetInput
+	}
+
+	return nil
+}
+
+func isValidTargetURL(rawURL string) bool {
+	parsedURL, parseErr := url.ParseRequestURI(rawURL)
+	if parseErr != nil {
+		return false
+	}
+
+	return parsedURL.Scheme == "http" || parsedURL.Scheme == "https"
+}
+
+func normalizePagination(limit int, offset int) (int, int) {
+	effectiveLimit := limit
+	if effectiveLimit <= 0 {
+		effectiveLimit = defaultListLimit
+	}
+	if effectiveLimit > maximumListLimit {
+		effectiveLimit = maximumListLimit
+	}
+
+	effectiveOffset := offset
+	if effectiveOffset < 0 {
+		effectiveOffset = 0
+	}
+
+	return effectiveLimit, effectiveOffset
+}
+
+func generateTargetID() (string, error) {
+	uuidBytes := make([]byte, 16)
+	if _, randomErr := rand.Read(uuidBytes); randomErr != nil {
+		return "", randomErr
+	}
+
+	uuidBytes[6] = (uuidBytes[6] & 0x0f) | 0x40
+	uuidBytes[8] = (uuidBytes[8] & 0x3f) | 0x80
+
+	return fmt.Sprintf(
+		"%08x-%04x-%04x-%04x-%012x",
+		uuidBytes[0:4],
+		uuidBytes[4:6],
+		uuidBytes[6:8],
+		uuidBytes[8:10],
+		uuidBytes[10:16],
+	), nil
+}
