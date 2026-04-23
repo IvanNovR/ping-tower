@@ -16,6 +16,7 @@ import (
 	"ping-tower/internal/db"
 	transporthttp "ping-tower/internal/http"
 	"ping-tower/internal/http/handlers"
+	alertservice "ping-tower/internal/service/alert"
 	authservice "ping-tower/internal/service/auth"
 	targetservice "ping-tower/internal/service/target"
 )
@@ -56,6 +57,7 @@ func main() {
 		os.Exit(1)
 	}
 
+	alertService := alertservice.NewService(postgresDatabase)
 	authService := authservice.NewService(logger, postgresDatabase, redisClient, tokenManager)
 	targetService := targetservice.NewService(postgresDatabase)
 
@@ -71,7 +73,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	routerHandlers := handlers.New(logger, authService, targetService)
+	routerHandlers := handlers.New(logger, alertService, authService, targetService)
 	router := transporthttp.NewRouter(logger, routerHandlers, tokenManager)
 
 	serverAddress := fmt.Sprintf(":%d", applicationConfig.API.Port)
