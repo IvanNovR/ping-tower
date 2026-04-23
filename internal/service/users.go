@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/redis/go-redis/v9"
@@ -18,6 +19,7 @@ import (
 	jwtmanager "ping-tower/internal/auth"
 	"ping-tower/internal/models"
 	"ping-tower/internal/repository"
+	"ping-tower/internal/telegram"
 )
 
 var (
@@ -53,6 +55,7 @@ type UserService struct {
 	userRepository *repository.UserRepository
 	redisClient    *redis.Client
 	tokenManager   *jwtmanager.Manager
+	linkTokenTTL   time.Duration
 }
 
 // AdminUserUpdateInput describes fields that admin can change for a user.
@@ -62,13 +65,49 @@ type AdminUserUpdateInput struct {
 }
 
 // NewUserService creates auth service.
-func NewUserService(logger *slog.Logger, database *gorm.DB, redisClient *redis.Client, tokenManager *jwtmanager.Manager) *UserService {
+func NewUserService(
+	logger *slog.Logger,
+	database *gorm.DB,
+	redisClient *redis.Client,
+	tokenManager *jwtmanager.Manager,
+	linkTokenTTL time.Duration,
+) *UserService {
+	effectiveLinkTokenTTL := linkTokenTTL
+	if effectiveLinkTokenTTL <= 0 {
+		effectiveLinkTokenTTL = 10 * time.Minute
+	}
+
 	return &UserService{
 		logger:         logger,
 		userRepository: repository.NewUserRepository(database),
 		redisClient:    redisClient,
 		tokenManager:   tokenManager,
+		linkTokenTTL:   effectiveLinkTokenTTL,
 	}
+}
+
+// CreateTelegramLinkToken creates a one-time token used by telegram-bot to bind chat with user.
+func (service *UserService) CreateTelegramLinkToken(context context.Context, userID string) (string, int, error) {
+	_, findErr := service.userRepository.FindByID(context, userID)
+	if findErr != nil {
+		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return "", 0, ErrUserNotFound
+		}
+		return "", 0, fmt.Errorf("find user for telegram link: %w", findErr)
+	}
+
+	randomBytes := make([]byte, 24)
+	if _, randomErr := rand.Read(randomBytes); randomErr != nil {
+		return "", 0, fmt.Errorf("generate telegram link token: %w", randomErr)
+	}
+
+	linkToken := hex.EncodeToString(randomBytes)
+	redisKey := telegram.BuildLinkTokenKey(linkToken)
+	if setErr := service.redisClient.Set(context, redisKey, userID, service.linkTokenTTL).Err(); setErr != nil {
+		return "", 0, fmt.Errorf("store telegram link token: %w", setErr)
+	}
+
+	return linkToken, int(service.linkTokenTTL.Seconds()), nil
 }
 
 // Register creates a new user and issues token pair.

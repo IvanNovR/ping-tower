@@ -26,10 +26,123 @@ services:
       JWT__REFRESH_TTL_SEC: ${JWT__REFRESH_TTL_SEC:-604800}
       JWT__ISSUER: ${JWT__ISSUER:-ping-tower}
       JWT__AUDIENCE: ${JWT__AUDIENCE:-ping-tower-users}
+      CHECKER__TARGET_SYNC_SEC: ${CHECKER__TARGET_SYNC_SEC:-30}
+      ALERTER__EVALUATE_INTERVAL_SEC: ${ALERTER__EVALUATE_INTERVAL_SEC:-15}
+      ALERTER__COOLDOWN_SEC: ${ALERTER__COOLDOWN_SEC:-300}
       TELEGRAM__TOKEN: ${TELEGRAM__TOKEN:-}
-      TELEGRAM__CHAT_ID: ${TELEGRAM__CHAT_ID:-}
+      TELEGRAM__POLL_TIMEOUT_SEC: ${TELEGRAM__POLL_TIMEOUT_SEC:-30}
+      TELEGRAM__LINK_TOKEN_TTL_SEC: ${TELEGRAM__LINK_TOKEN_TTL_SEC:-600}
+      TELEGRAM__OUTBOX_QUEUE: ${TELEGRAM__OUTBOX_QUEUE:-telegram:outbox}
     ports:
       - "${API__PORT:-8080}:8080"
+    restart: unless-stopped
+
+  checker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ping-tower-checker
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    entrypoint: ["/checker"]
+    environment:
+      POSTGRES__HOST: ${POSTGRES__HOST:-postgres}
+      POSTGRES__PORT: ${POSTGRES__PORT:-5432}
+      POSTGRES__USER: ${POSTGRES__USER:-pingtower}
+      POSTGRES__PASSWORD: ${POSTGRES__PASSWORD:-pingtower}
+      POSTGRES__DB_NAME: ${POSTGRES__DB_NAME:-pingtower}
+      POSTGRES__SSL_MODE: ${POSTGRES__SSL_MODE:-disable}
+      REDIS__HOST: ${REDIS__HOST:-redis}
+      REDIS__PORT: ${REDIS__PORT:-6379}
+      REDIS__PASSWORD: ${REDIS__PASSWORD:-}
+      REDIS__DB: ${REDIS__DB:-0}
+      JWT__SECRET: ${JWT__SECRET:-change_me_in_production}
+      JWT__ACCESS_TTL_SEC: ${JWT__ACCESS_TTL_SEC:-86400}
+      JWT__REFRESH_TTL_SEC: ${JWT__REFRESH_TTL_SEC:-604800}
+      JWT__ISSUER: ${JWT__ISSUER:-ping-tower}
+      JWT__AUDIENCE: ${JWT__AUDIENCE:-ping-tower-users}
+      CHECKER__TARGET_SYNC_SEC: ${CHECKER__TARGET_SYNC_SEC:-30}
+      ALERTER__EVALUATE_INTERVAL_SEC: ${ALERTER__EVALUATE_INTERVAL_SEC:-15}
+      ALERTER__COOLDOWN_SEC: ${ALERTER__COOLDOWN_SEC:-300}
+      TELEGRAM__TOKEN: ${TELEGRAM__TOKEN:-}
+      TELEGRAM__POLL_TIMEOUT_SEC: ${TELEGRAM__POLL_TIMEOUT_SEC:-30}
+      TELEGRAM__LINK_TOKEN_TTL_SEC: ${TELEGRAM__LINK_TOKEN_TTL_SEC:-600}
+      TELEGRAM__OUTBOX_QUEUE: ${TELEGRAM__OUTBOX_QUEUE:-telegram:outbox}
+    restart: unless-stopped
+
+  alerter:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ping-tower-alerter
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    entrypoint: ["/alerter"]
+    environment:
+      POSTGRES__HOST: ${POSTGRES__HOST:-postgres}
+      POSTGRES__PORT: ${POSTGRES__PORT:-5432}
+      POSTGRES__USER: ${POSTGRES__USER:-pingtower}
+      POSTGRES__PASSWORD: ${POSTGRES__PASSWORD:-pingtower}
+      POSTGRES__DB_NAME: ${POSTGRES__DB_NAME:-pingtower}
+      POSTGRES__SSL_MODE: ${POSTGRES__SSL_MODE:-disable}
+      REDIS__HOST: ${REDIS__HOST:-redis}
+      REDIS__PORT: ${REDIS__PORT:-6379}
+      REDIS__PASSWORD: ${REDIS__PASSWORD:-}
+      REDIS__DB: ${REDIS__DB:-0}
+      JWT__SECRET: ${JWT__SECRET:-change_me_in_production}
+      JWT__ACCESS_TTL_SEC: ${JWT__ACCESS_TTL_SEC:-86400}
+      JWT__REFRESH_TTL_SEC: ${JWT__REFRESH_TTL_SEC:-604800}
+      JWT__ISSUER: ${JWT__ISSUER:-ping-tower}
+      JWT__AUDIENCE: ${JWT__AUDIENCE:-ping-tower-users}
+      CHECKER__TARGET_SYNC_SEC: ${CHECKER__TARGET_SYNC_SEC:-30}
+      ALERTER__EVALUATE_INTERVAL_SEC: ${ALERTER__EVALUATE_INTERVAL_SEC:-15}
+      ALERTER__COOLDOWN_SEC: ${ALERTER__COOLDOWN_SEC:-300}
+      TELEGRAM__TOKEN: ${TELEGRAM__TOKEN:-}
+      TELEGRAM__POLL_TIMEOUT_SEC: ${TELEGRAM__POLL_TIMEOUT_SEC:-30}
+      TELEGRAM__LINK_TOKEN_TTL_SEC: ${TELEGRAM__LINK_TOKEN_TTL_SEC:-600}
+      TELEGRAM__OUTBOX_QUEUE: ${TELEGRAM__OUTBOX_QUEUE:-telegram:outbox}
+    restart: unless-stopped
+
+  telegram-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ping-tower-telegram-bot
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    entrypoint: ["/telegram-bot"]
+    environment:
+      POSTGRES__HOST: ${POSTGRES__HOST:-postgres}
+      POSTGRES__PORT: ${POSTGRES__PORT:-5432}
+      POSTGRES__USER: ${POSTGRES__USER:-pingtower}
+      POSTGRES__PASSWORD: ${POSTGRES__PASSWORD:-pingtower}
+      POSTGRES__DB_NAME: ${POSTGRES__DB_NAME:-pingtower}
+      POSTGRES__SSL_MODE: ${POSTGRES__SSL_MODE:-disable}
+      REDIS__HOST: ${REDIS__HOST:-redis}
+      REDIS__PORT: ${REDIS__PORT:-6379}
+      REDIS__PASSWORD: ${REDIS__PASSWORD:-}
+      REDIS__DB: ${REDIS__DB:-0}
+      JWT__SECRET: ${JWT__SECRET:-change_me_in_production}
+      JWT__ACCESS_TTL_SEC: ${JWT__ACCESS_TTL_SEC:-86400}
+      JWT__REFRESH_TTL_SEC: ${JWT__REFRESH_TTL_SEC:-604800}
+      JWT__ISSUER: ${JWT__ISSUER:-ping-tower}
+      JWT__AUDIENCE: ${JWT__AUDIENCE:-ping-tower-users}
+      CHECKER__TARGET_SYNC_SEC: ${CHECKER__TARGET_SYNC_SEC:-30}
+      ALERTER__EVALUATE_INTERVAL_SEC: ${ALERTER__EVALUATE_INTERVAL_SEC:-15}
+      ALERTER__COOLDOWN_SEC: ${ALERTER__COOLDOWN_SEC:-300}
+      TELEGRAM__TOKEN: ${TELEGRAM__TOKEN:-}
+      TELEGRAM__POLL_TIMEOUT_SEC: ${TELEGRAM__POLL_TIMEOUT_SEC:-30}
+      TELEGRAM__LINK_TOKEN_TTL_SEC: ${TELEGRAM__LINK_TOKEN_TTL_SEC:-600}
+      TELEGRAM__OUTBOX_QUEUE: ${TELEGRAM__OUTBOX_QUEUE:-telegram:outbox}
     restart: unless-stopped
 
   postgres:

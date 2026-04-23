@@ -13,10 +13,17 @@ import (
 )
 
 type userResponse struct {
-	ID        string `json:"id"`
-	Email     string `json:"email"`
-	Role      string `json:"role"`
-	CreatedAt string `json:"created_at"`
+	ID             string `json:"id"`
+	Email          string `json:"email"`
+	Role           string `json:"role"`
+	TelegramLinked bool   `json:"telegram_linked"`
+	CreatedAt      string `json:"created_at"`
+}
+
+type telegramLinkTokenResponse struct {
+	LinkToken    string `json:"link_token"`
+	Command      string `json:"command"`
+	ExpiresInSec int    `json:"expires_in_sec"`
 }
 
 type loginRequest struct {
@@ -327,11 +334,39 @@ func (handler *Handler) SearchUsers(context *gin.Context) {
 	context.JSON(http.StatusOK, userResponses)
 }
 
+// CreateTelegramLinkToken creates one-time link token for telegram-bot account binding.
+func (handler *Handler) CreateTelegramLinkToken(context *gin.Context) {
+	userID, _, identityOK := extractIdentity(context)
+	if !identityOK {
+		writeError(context, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	linkToken, expiresInSec, createErr := handler.userService.CreateTelegramLinkToken(context.Request.Context(), userID)
+	if createErr != nil {
+		if errors.Is(createErr, service.ErrUserNotFound) {
+			writeError(context, http.StatusNotFound, "user not found")
+			return
+		}
+
+		handler.logger.Error("create telegram link token failed", "error", createErr, "user_id", userID)
+		writeError(context, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	context.JSON(http.StatusOK, telegramLinkTokenResponse{
+		LinkToken:    linkToken,
+		Command:      "/link " + linkToken,
+		ExpiresInSec: expiresInSec,
+	})
+}
+
 func toUserResponse(user models.User) userResponse {
 	return userResponse{
-		ID:        user.ID,
-		Email:     user.Email,
-		Role:      user.Role,
-		CreatedAt: user.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		ID:             user.ID,
+		Email:          user.Email,
+		Role:           user.Role,
+		TelegramLinked: user.TelegramChatID != nil,
+		CreatedAt:      user.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
 }

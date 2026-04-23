@@ -56,7 +56,13 @@ func main() {
 	}
 
 	alertService := service.NewAlertService(postgresDatabase)
-	authService := service.NewUserService(logger, postgresDatabase, redisClient, tokenManager)
+	authService := service.NewUserService(
+		logger,
+		postgresDatabase,
+		redisClient,
+		tokenManager,
+		time.Duration(applicationConfig.Telegram.LinkTokenTTLSec)*time.Second,
+	)
 	targetService := service.NewTargetService(postgresDatabase)
 
 	if migrateErr := db.AutoMigrate(postgresDatabase); migrateErr != nil {

@@ -40,6 +40,7 @@ func NewRouter(logger *slog.Logger, apiHandlers *handlers.Handler, tokenManager 
 		}
 
 		protectedRoutes.GET("/users/:id", apiHandlers.GetUserByID)
+		protectedRoutes.POST("/user/telegram/link", apiHandlers.CreateTelegramLinkToken)
 
 		targetRoutes := protectedRoutes.Group("/targets")
 		{

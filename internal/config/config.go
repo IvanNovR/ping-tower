@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/knadh/koanf/providers/env"
@@ -16,6 +15,13 @@ const (
 	defaultRedisPort     = 6379
 	defaultRedisDatabase = 0
 	defaultJWTTTLSeconds = 86400
+
+	defaultCheckerTargetSyncSec   = 30
+	defaultAlerterEvaluateSec     = 15
+	defaultAlerterCooldownSec     = 300
+	defaultTelegramPollTimeoutSec = 30
+	defaultTelegramLinkTTLSec     = 600
+	defaultTelegramOutboxQueue    = "telegram:outbox"
 )
 
 // AppConfig stores runtime configuration for the API service.
@@ -24,6 +30,8 @@ type AppConfig struct {
 	Postgres PostgresConfig
 	Redis    RedisConfig
 	JWT      JWTConfig
+	Checker  CheckerConfig
+	Alerter  AlerterConfig
 	Telegram TelegramConfig
 }
 
@@ -59,10 +67,23 @@ type JWTConfig struct {
 	Audience      string
 }
 
+// CheckerConfig describes checker worker settings.
+type CheckerConfig struct {
+	TargetSyncSec int
+}
+
+// AlerterConfig describes alert worker settings.
+type AlerterConfig struct {
+	EvaluateIntervalSec int
+	CooldownSec         int
+}
+
 // TelegramConfig describes Telegram notifier settings.
 type TelegramConfig struct {
-	Token  string
-	ChatID int64
+	Token           string
+	PollTimeoutSec  int
+	LinkTokenTTLSec int
+	OutboxQueue     string
 }
 
 // Load reads configuration values from environment variables via koanf.
@@ -107,17 +128,23 @@ func Load() (*AppConfig, error) {
 		Audience:      getStringWithDefault(configurationStore, "jwt.audience", "ping-tower-users"),
 	}
 
-	telegramChatID, chatIDErr := parseInt64(configurationStore.String("telegram.chat_id"))
-	if chatIDErr != nil {
-		return nil, fmt.Errorf("parse telegram.chat_id: %w", chatIDErr)
+	checkerConfig := CheckerConfig{
+		TargetSyncSec: getIntWithDefault(configurationStore, "checker.target_sync_sec", defaultCheckerTargetSyncSec),
+	}
+
+	alerterConfig := AlerterConfig{
+		EvaluateIntervalSec: getIntWithDefault(configurationStore, "alerter.evaluate_interval_sec", defaultAlerterEvaluateSec),
+		CooldownSec:         getIntWithDefault(configurationStore, "alerter.cooldown_sec", defaultAlerterCooldownSec),
 	}
 
 	telegramConfig := TelegramConfig{
-		Token:  configurationStore.String("telegram.token"),
-		ChatID: telegramChatID,
+		Token:           configurationStore.String("telegram.token"),
+		PollTimeoutSec:  getIntWithDefault(configurationStore, "telegram.poll_timeout_sec", defaultTelegramPollTimeoutSec),
+		LinkTokenTTLSec: getIntWithDefault(configurationStore, "telegram.link_token_ttl_sec", defaultTelegramLinkTTLSec),
+		OutboxQueue:     getStringWithDefault(configurationStore, "telegram.outbox_queue", defaultTelegramOutboxQueue),
 	}
 
-	if validationErr := validateConfig(jwtConfig); validationErr != nil {
+	if validationErr := validateConfig(jwtConfig, checkerConfig, alerterConfig, telegramConfig); validationErr != nil {
 		return nil, validationErr
 	}
 
@@ -126,11 +153,18 @@ func Load() (*AppConfig, error) {
 		Postgres: postgresConfig,
 		Redis:    redisConfig,
 		JWT:      jwtConfig,
+		Checker:  checkerConfig,
+		Alerter:  alerterConfig,
 		Telegram: telegramConfig,
 	}, nil
 }
 
-func validateConfig(jwtConfig JWTConfig) error {
+func validateConfig(
+	jwtConfig JWTConfig,
+	checkerConfig CheckerConfig,
+	alerterConfig AlerterConfig,
+	telegramConfig TelegramConfig,
+) error {
 	if strings.TrimSpace(jwtConfig.Secret) == "" {
 		return fmt.Errorf("jwt.secret is required")
 	}
@@ -141,6 +175,30 @@ func validateConfig(jwtConfig JWTConfig) error {
 
 	if jwtConfig.RefreshTTLSec <= 0 {
 		return fmt.Errorf("jwt.refresh_ttl_sec must be greater than zero")
+	}
+
+	if checkerConfig.TargetSyncSec <= 0 {
+		return fmt.Errorf("checker.target_sync_sec must be greater than zero")
+	}
+
+	if alerterConfig.EvaluateIntervalSec <= 0 {
+		return fmt.Errorf("alerter.evaluate_interval_sec must be greater than zero")
+	}
+
+	if alerterConfig.CooldownSec <= 0 {
+		return fmt.Errorf("alerter.cooldown_sec must be greater than zero")
+	}
+
+	if telegramConfig.PollTimeoutSec <= 0 {
+		return fmt.Errorf("telegram.poll_timeout_sec must be greater than zero")
+	}
+
+	if telegramConfig.LinkTokenTTLSec <= 0 {
+		return fmt.Errorf("telegram.link_token_ttl_sec must be greater than zero")
+	}
+
+	if strings.TrimSpace(telegramConfig.OutboxQueue) == "" {
+		return fmt.Errorf("telegram.outbox_queue is required")
 	}
 
 	return nil
@@ -162,18 +220,4 @@ func getIntWithDefault(configurationStore *koanf.Koanf, key string, defaultValue
 	}
 
 	return value
-}
-
-func parseInt64(rawValue string) (int64, error) {
-	trimmedValue := strings.TrimSpace(rawValue)
-	if trimmedValue == "" {
-		return 0, nil
-	}
-
-	parsedValue, parseErr := strconv.ParseInt(trimmedValue, 10, 64)
-	if parseErr != nil {
-		return 0, parseErr
-	}
-
-	return parsedValue, nil
 }

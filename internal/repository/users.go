@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -108,4 +109,29 @@ func (repository *UserRepository) ListWithFilters(
 	}
 
 	return users, nil
+}
+
+// UpdateTelegramBinding binds Telegram chat to a user account.
+func (repository *UserRepository) UpdateTelegramBinding(
+	context context.Context,
+	userID string,
+	telegramChatID int64,
+	linkedAt time.Time,
+) error {
+	result := repository.database.WithContext(context).
+		Model(&models.User{}).
+		Where("id = ?", userID).
+		Updates(map[string]interface{}{
+			"telegram_chat_id":   telegramChatID,
+			"telegram_linked_at": linkedAt,
+		})
+	if result.Error != nil {
+		return fmt.Errorf("update telegram binding: %w", result.Error)
+	}
+
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("update telegram binding: %w", gorm.ErrRecordNotFound)
+	}
+
+	return nil
 }

@@ -83,6 +83,21 @@ func (repository *TargetRepository) ListAll(context context.Context, filter Targ
 	return targets, nil
 }
 
+// ListActive returns all active targets ordered by creation time.
+func (repository *TargetRepository) ListActive(context context.Context) ([]models.Target, error) {
+	var activeTargets []models.Target
+	queryErr := repository.database.WithContext(context).
+		Model(&models.Target{}).
+		Where("is_active = ?", true).
+		Order("created_at ASC").
+		Find(&activeTargets).Error
+	if queryErr != nil {
+		return nil, fmt.Errorf("list active targets: %w", queryErr)
+	}
+
+	return activeTargets, nil
+}
+
 // FindByID returns a target by id.
 func (repository *TargetRepository) FindByID(context context.Context, targetID string) (*models.Target, error) {
 	var target models.Target
