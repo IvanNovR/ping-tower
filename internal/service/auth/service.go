@@ -1,0 +1,307 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/redis/go-redis/v9"
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
+
+	jwtmanager "ping-tower/internal/auth"
+	"ping-tower/internal/models"
+	"ping-tower/internal/repository"
+)
+
+var (
+	// ErrUserAlreadyExists means user with this email already exists.
+	ErrUserAlreadyExists = errors.New("user already exists")
+	// ErrWeakPassword means provided password does not meet minimal requirements.
+	ErrWeakPassword = errors.New("weak password")
+	// ErrInvalidCredentials means provided login credentials are invalid.
+	ErrInvalidCredentials = errors.New("invalid credentials")
+	// ErrInvalidRefreshToken means provided refresh token is invalid or revoked.
+	ErrInvalidRefreshToken = errors.New("invalid refresh token")
+	// ErrUserNotFound means target user does not exist.
+	ErrUserNotFound = errors.New("user not found")
+	// ErrInvalidRole means provided role is not allowed.
+	ErrInvalidRole = errors.New("invalid role")
+	// ErrEmptyUserUpdate means no fields were provided for user update.
+	ErrEmptyUserUpdate = errors.New("empty user update")
+)
+
+const refreshTokenPrefix = "auth:refresh:"
+
+const minPasswordLength = 8
+
+// Service provides auth use-cases.
+type Service struct {
+	logger         *slog.Logger
+	userRepository *repository.UserRepository
+	redisClient    *redis.Client
+	tokenManager   *jwtmanager.Manager
+}
+
+// AdminUserUpdateInput describes fields that admin can change for a user.
+type AdminUserUpdateInput struct {
+	Password *string
+	Role     *string
+}
+
+// NewService creates auth service.
+func NewService(
+	logger *slog.Logger,
+	database *gorm.DB,
+	redisClient *redis.Client,
+	tokenManager *jwtmanager.Manager,
+) *Service {
+	return &Service{
+		logger:         logger,
+		userRepository: repository.NewUserRepository(database),
+		redisClient:    redisClient,
+		tokenManager:   tokenManager,
+	}
+}
+
+// Register creates a new user and issues token pair.
+func (service *Service) Register(context context.Context, email string, password string) (*jwtmanager.TokenPair, error) {
+	normalizedEmail := strings.ToLower(strings.TrimSpace(email))
+	if len(password) < minPasswordLength {
+		return nil, ErrWeakPassword
+	}
+
+	passwordHash, hashErr := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if hashErr != nil {
+		return nil, fmt.Errorf("hash password: %w", hashErr)
+	}
+
+	userID, userIDErr := generateUserID()
+	if userIDErr != nil {
+		return nil, fmt.Errorf("generate user id: %w", userIDErr)
+	}
+
+	newUser := &models.User{
+		ID:           userID,
+		Email:        normalizedEmail,
+		PasswordHash: string(passwordHash),
+		Role:         models.UserRoleUser,
+	}
+
+	createErr := service.userRepository.Create(context, newUser)
+	if createErr != nil {
+		var postgresError *pgconn.PgError
+		if errors.As(createErr, &postgresError) && postgresError.Code == "23505" {
+			return nil, ErrUserAlreadyExists
+		}
+
+		return nil, fmt.Errorf("create user: %w", createErr)
+	}
+
+	tokenPair, tokenErr := service.tokenManager.GenerateTokenPair(newUser.ID, newUser.Role)
+	if tokenErr != nil {
+		return nil, fmt.Errorf("generate token pair for new user: %w", tokenErr)
+	}
+
+	storeErr := service.storeRefreshToken(context, tokenPair.RefreshToken, newUser.ID)
+	if storeErr != nil {
+		return nil, fmt.Errorf("store refresh token for new user: %w", storeErr)
+	}
+
+	return tokenPair, nil
+}
+
+// Login validates credentials and issues token pair.
+func (service *Service) Login(context context.Context, email string, password string) (*jwtmanager.TokenPair, error) {
+	user, userErr := service.userRepository.FindByEmail(context, strings.ToLower(strings.TrimSpace(email)))
+	if userErr != nil {
+		if errors.Is(userErr, gorm.ErrRecordNotFound) {
+			return nil, ErrInvalidCredentials
+		}
+		return nil, fmt.Errorf("find user for login: %w", userErr)
+	}
+
+	compareErr := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password))
+	if compareErr != nil {
+		return nil, ErrInvalidCredentials
+	}
+
+	tokenPair, tokenErr := service.tokenManager.GenerateTokenPair(user.ID, user.Role)
+	if tokenErr != nil {
+		return nil, fmt.Errorf("generate token pair: %w", tokenErr)
+	}
+
+	storeErr := service.storeRefreshToken(context, tokenPair.RefreshToken, user.ID)
+	if storeErr != nil {
+		return nil, fmt.Errorf("store refresh token: %w", storeErr)
+	}
+
+	return tokenPair, nil
+}
+
+// Refresh rotates refresh token and issues a new token pair.
+func (service *Service) Refresh(context context.Context, refreshToken string) (*jwtmanager.TokenPair, error) {
+	claims, claimsErr := service.tokenManager.ParseAndValidate(refreshToken, jwtmanager.RefreshTokenType)
+	if claimsErr != nil {
+		return nil, ErrInvalidRefreshToken
+	}
+
+	isActive, activeErr := service.isRefreshTokenActive(context, refreshToken, claims.UserID)
+	if activeErr != nil {
+		return nil, fmt.Errorf("check refresh token activity: %w", activeErr)
+	}
+	if !isActive {
+		return nil, ErrInvalidRefreshToken
+	}
+
+	newTokenPair, tokenErr := service.tokenManager.GenerateTokenPair(claims.UserID, claims.Role)
+	if tokenErr != nil {
+		return nil, fmt.Errorf("generate rotated token pair: %w", tokenErr)
+	}
+
+	rotateErr := service.rotateRefreshToken(context, refreshToken, newTokenPair.RefreshToken, claims.UserID)
+	if rotateErr != nil {
+		return nil, fmt.Errorf("rotate refresh token: %w", rotateErr)
+	}
+
+	return newTokenPair, nil
+}
+
+// Logout revokes a refresh token.
+func (service *Service) Logout(context context.Context, userID string, refreshToken string) error {
+	claims, claimsErr := service.tokenManager.ParseAndValidate(refreshToken, jwtmanager.RefreshTokenType)
+	if claimsErr != nil {
+		return ErrInvalidRefreshToken
+	}
+
+	if claims.UserID != userID {
+		return ErrInvalidRefreshToken
+	}
+
+	revokeErr := service.revokeRefreshToken(context, refreshToken)
+	if revokeErr != nil {
+		return fmt.Errorf("revoke refresh token: %w", revokeErr)
+	}
+
+	return nil
+}
+
+// UpdateUserByAdmin updates user password and/or role.
+func (service *Service) UpdateUserByAdmin(context context.Context, targetUserID string, input AdminUserUpdateInput) error {
+	if input.Password == nil && input.Role == nil {
+		return ErrEmptyUserUpdate
+	}
+
+	var passwordHash *string
+	if input.Password != nil {
+		if len(*input.Password) < minPasswordLength {
+			return ErrWeakPassword
+		}
+
+		hashedPasswordBytes, hashErr := bcrypt.GenerateFromPassword([]byte(*input.Password), bcrypt.DefaultCost)
+		if hashErr != nil {
+			return fmt.Errorf("hash new password: %w", hashErr)
+		}
+
+		hashedPassword := string(hashedPasswordBytes)
+		passwordHash = &hashedPassword
+	}
+
+	var normalizedRole *string
+	if input.Role != nil {
+		trimmedRole := strings.TrimSpace(*input.Role)
+		if trimmedRole != models.UserRoleUser && trimmedRole != models.UserRoleAdmin {
+			return ErrInvalidRole
+		}
+
+		normalizedRole = &trimmedRole
+	}
+
+	updateErr := service.userRepository.UpdateAuthFields(context, targetUserID, passwordHash, normalizedRole)
+	if updateErr != nil {
+		if errors.Is(updateErr, gorm.ErrRecordNotFound) {
+			return ErrUserNotFound
+		}
+		return fmt.Errorf("update user auth fields: %w", updateErr)
+	}
+
+	return nil
+}
+
+func (service *Service) storeRefreshToken(context context.Context, refreshToken string, userID string) error {
+	refreshKey := buildRefreshTokenKey(refreshToken)
+	setErr := service.redisClient.Set(context, refreshKey, userID, service.tokenManager.RefreshTTL()).Err()
+	if setErr != nil {
+		return setErr
+	}
+
+	return nil
+}
+
+func (service *Service) rotateRefreshToken(context context.Context, oldToken string, newToken string, userID string) error {
+	oldRefreshKey := buildRefreshTokenKey(oldToken)
+	newRefreshKey := buildRefreshTokenKey(newToken)
+
+	pipeline := service.redisClient.TxPipeline()
+	pipeline.Del(context, oldRefreshKey)
+	pipeline.Set(context, newRefreshKey, userID, service.tokenManager.RefreshTTL())
+
+	if _, execErr := pipeline.Exec(context); execErr != nil {
+		return execErr
+	}
+
+	return nil
+}
+
+func (service *Service) revokeRefreshToken(context context.Context, refreshToken string) error {
+	refreshKey := buildRefreshTokenKey(refreshToken)
+	deleteErr := service.redisClient.Del(context, refreshKey).Err()
+	if deleteErr != nil {
+		return deleteErr
+	}
+
+	return nil
+}
+
+func (service *Service) isRefreshTokenActive(context context.Context, refreshToken string, expectedUserID string) (bool, error) {
+	refreshKey := buildRefreshTokenKey(refreshToken)
+	storedUserID, getErr := service.redisClient.Get(context, refreshKey).Result()
+	if getErr != nil {
+		if errors.Is(getErr, redis.Nil) {
+			return false, nil
+		}
+		return false, getErr
+	}
+
+	return storedUserID == expectedUserID, nil
+}
+
+func buildRefreshTokenKey(refreshToken string) string {
+	tokenChecksum := sha256.Sum256([]byte(refreshToken))
+	return refreshTokenPrefix + hex.EncodeToString(tokenChecksum[:])
+}
+
+func generateUserID() (string, error) {
+	uuidBytes := make([]byte, 16)
+	if _, randomErr := rand.Read(uuidBytes); randomErr != nil {
+		return "", randomErr
+	}
+
+	uuidBytes[6] = (uuidBytes[6] & 0x0f) | 0x40
+	uuidBytes[8] = (uuidBytes[8] & 0x3f) | 0x80
+
+	return fmt.Sprintf(
+		"%08x-%04x-%04x-%04x-%012x",
+		uuidBytes[0:4],
+		uuidBytes[4:6],
+		uuidBytes[6:8],
+		uuidBytes[8:10],
+		uuidBytes[10:16],
+	), nil
+}

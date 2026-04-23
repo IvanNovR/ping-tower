@@ -5,11 +5,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	jwtmanager "ping-tower/internal/auth"
 	"ping-tower/internal/http/handlers"
+	"ping-tower/internal/http/middleware"
 )
 
 // NewRouter builds all API routes and connects them with handlers.
-func NewRouter(logger *slog.Logger, apiHandlers *handlers.Handler) *gin.Engine {
+func NewRouter(logger *slog.Logger, apiHandlers *handlers.Handler, tokenManager *jwtmanager.Manager) *gin.Engine {
 	routerEngine := gin.New()
 	routerEngine.Use(gin.Recovery())
 	routerEngine.Use(gin.Logger())
@@ -20,19 +22,29 @@ func NewRouter(logger *slog.Logger, apiHandlers *handlers.Handler) *gin.Engine {
 	{
 		authRoutes := apiV1Routes.Group("/auth")
 		{
+			authRoutes.POST("/register", apiHandlers.AuthRegister)
 			authRoutes.POST("/login", apiHandlers.AuthLogin)
 			authRoutes.POST("/refresh", apiHandlers.AuthRefresh)
-			authRoutes.POST("/logout", apiHandlers.AuthLogout)
+			authRoutes.POST("/logout", middleware.RequireAccessToken(logger, tokenManager), apiHandlers.AuthLogout)
 		}
 
-		targetRoutes := apiV1Routes.Group("/targets")
+		protectedRoutes := apiV1Routes.Group("")
+		protectedRoutes.Use(middleware.RequireAccessToken(logger, tokenManager))
+
+		adminRoutes := protectedRoutes.Group("/auth/admin")
+		adminRoutes.Use(middleware.RequireAdmin())
+		{
+			adminRoutes.PATCH("/users/:id", apiHandlers.AdminUpdateUser)
+		}
+
+		targetRoutes := protectedRoutes.Group("/targets")
 		{
 			targetRoutes.POST("", apiHandlers.CreateTarget)
 			targetRoutes.GET("", apiHandlers.ListTargets)
 			targetRoutes.GET("/:id/stats", apiHandlers.GetTargetStats)
 		}
 
-		apiV1Routes.GET("/alerts", apiHandlers.ListAlerts)
+		protectedRoutes.GET("/alerts", apiHandlers.ListAlerts)
 	}
 
 	logger.Info("router initialized")

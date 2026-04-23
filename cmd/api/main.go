@@ -11,10 +11,13 @@ import (
 	"syscall"
 	"time"
 
+	jwtmanager "ping-tower/internal/auth"
 	"ping-tower/internal/config"
 	"ping-tower/internal/db"
 	transporthttp "ping-tower/internal/http"
 	"ping-tower/internal/http/handlers"
+	authservice "ping-tower/internal/service/auth"
+	targetservice "ping-tower/internal/service/target"
 )
 
 const (
@@ -47,6 +50,15 @@ func main() {
 	}
 	logger.Info("redis initialized")
 
+	tokenManager, err := jwtmanager.NewManager(applicationConfig.JWT)
+	if err != nil {
+		logger.Error("failed to initialize jwt manager", "error", err)
+		os.Exit(1)
+	}
+
+	authService := authservice.NewService(logger, postgresDatabase, redisClient, tokenManager)
+	targetService := targetservice.NewService(postgresDatabase)
+
 	if migrateErr := db.AutoMigrate(postgresDatabase); migrateErr != nil {
 		logger.Error("failed to run automigrate", "error", migrateErr)
 		os.Exit(1)
@@ -59,8 +71,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	routerHandlers := handlers.New(logger)
-	router := transporthttp.NewRouter(logger, routerHandlers)
+	routerHandlers := handlers.New(logger, authService, targetService)
+	router := transporthttp.NewRouter(logger, routerHandlers, tokenManager)
 
 	serverAddress := fmt.Sprintf(":%d", applicationConfig.API.Port)
 	apiServer := &http.Server{

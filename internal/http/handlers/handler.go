@@ -5,16 +5,25 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	authservice "ping-tower/internal/service/auth"
+	targetservice "ping-tower/internal/service/target"
 )
 
 // Handler holds dependencies for HTTP handlers.
 type Handler struct {
-	logger *slog.Logger
+	logger        *slog.Logger
+	authService   *authservice.Service
+	targetService *targetservice.Service
 }
 
 // New creates a handler set with injected dependencies.
-func New(logger *slog.Logger) *Handler {
-	return &Handler{logger: logger}
+func New(logger *slog.Logger, authService *authservice.Service, targetService *targetservice.Service) *Handler {
+	return &Handler{
+		logger:        logger,
+		authService:   authService,
+		targetService: targetService,
+	}
 }
 
 type errorResponse struct {
