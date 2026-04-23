@@ -34,13 +34,18 @@ func NewRouter(logger *slog.Logger, apiHandlers *handlers.Handler, tokenManager 
 		adminRoutes := protectedRoutes.Group("/admin")
 		adminRoutes.Use(middleware.RequireAdmin())
 		{
+			adminRoutes.GET("/users", apiHandlers.SearchUsers)
 			adminRoutes.PATCH("/users/:id", apiHandlers.AdminUpdateUser)
+			adminRoutes.GET("/targets", apiHandlers.ListAllTargets)
 		}
+
+		protectedRoutes.GET("/users/:id", apiHandlers.GetUserByID)
 
 		targetRoutes := protectedRoutes.Group("/targets")
 		{
 			targetRoutes.POST("", apiHandlers.CreateTarget)
 			targetRoutes.GET("", apiHandlers.ListTargets)
+			targetRoutes.GET("/:id", apiHandlers.GetTargetByID)
 			targetRoutes.PUT("/:id", apiHandlers.UpdateTarget)
 			targetRoutes.DELETE("/:id", apiHandlers.DeleteTarget)
 			targetRoutes.GET("/:id/stats", apiHandlers.GetTargetStats)

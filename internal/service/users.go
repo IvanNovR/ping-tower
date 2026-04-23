@@ -35,11 +35,17 @@ var (
 	ErrInvalidRole = errors.New("invalid role")
 	// ErrEmptyUserUpdate means no fields were provided for user update.
 	ErrEmptyUserUpdate = errors.New("empty user update")
+	// ErrUserAccessDenied means current user has no access to requested operation.
+	ErrUserAccessDenied = errors.New("user access denied")
 )
 
 const refreshTokenPrefix = "auth:refresh:"
 
-const minPasswordLength = 8
+const (
+	minPasswordLength    = 8
+	defaultUserListLimit = 20
+	maximumUserListLimit = 100
+)
 
 // UserService provides auth use-cases.
 type UserService struct {
@@ -229,6 +235,61 @@ func (service *UserService) UpdateUserByAdmin(context context.Context, targetUse
 	return nil
 }
 
+// GetByID returns user profile available for requester.
+func (service *UserService) GetByID(
+	context context.Context,
+	requesterUserID string,
+	requesterRole string,
+	targetUserID string,
+) (*models.User, error) {
+	if requesterRole != models.UserRoleAdmin && requesterUserID != targetUserID {
+		return nil, ErrUserAccessDenied
+	}
+
+	user, findErr := service.userRepository.FindByID(context, targetUserID)
+	if findErr != nil {
+		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, fmt.Errorf("find user by id: %w", findErr)
+	}
+
+	return user, nil
+}
+
+// Search returns users filtered by role/email for admin requester.
+func (service *UserService) Search(
+	context context.Context,
+	requesterRole string,
+	roleFilter string,
+	emailFilter string,
+	limit int,
+	offset int,
+) ([]models.User, error) {
+	if requesterRole != models.UserRoleAdmin {
+		return nil, ErrUserAccessDenied
+	}
+
+	normalizedRoleFilter := strings.TrimSpace(roleFilter)
+	if normalizedRoleFilter != "" && normalizedRoleFilter != models.UserRoleUser && normalizedRoleFilter != models.UserRoleAdmin {
+		return nil, ErrInvalidRole
+	}
+
+	effectiveLimit, effectiveOffset := normalizeUserPagination(limit, offset)
+	users, listErr := service.userRepository.ListWithFilters(
+		context,
+		normalizedRoleFilter,
+		emailFilter,
+		effectiveLimit,
+		effectiveOffset,
+	)
+	if listErr != nil {
+		return nil, fmt.Errorf("search users: %w", listErr)
+	}
+
+	return users, nil
+}
+
 func (service *UserService) storeRefreshToken(context context.Context, refreshToken string, userID string) error {
 	refreshKey := buildRefreshTokenKey(refreshToken)
 	setErr := service.redisClient.Set(context, refreshKey, userID, service.tokenManager.RefreshTTL()).Err()
@@ -299,4 +360,21 @@ func generateUserID() (string, error) {
 		uuidBytes[8:10],
 		uuidBytes[10:16],
 	), nil
+}
+
+func normalizeUserPagination(limit int, offset int) (int, int) {
+	effectiveLimit := limit
+	if effectiveLimit <= 0 {
+		effectiveLimit = defaultUserListLimit
+	}
+	if effectiveLimit > maximumUserListLimit {
+		effectiveLimit = maximumUserListLimit
+	}
+
+	effectiveOffset := offset
+	if effectiveOffset < 0 {
+		effectiveOffset = 0
+	}
+
+	return effectiveLimit, effectiveOffset
 }

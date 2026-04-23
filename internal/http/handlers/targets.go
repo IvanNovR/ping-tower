@@ -65,7 +65,7 @@ func (handler *Handler) CreateTarget(context *gin.Context) {
 
 // ListTargets returns monitoring targets.
 func (handler *Handler) ListTargets(context *gin.Context) {
-	userID, role, identityOK := extractIdentity(context)
+	userID, _, identityOK := extractIdentity(context)
 	if !identityOK {
 		writeError(context, http.StatusUnauthorized, "unauthorized")
 		return
@@ -77,14 +77,89 @@ func (handler *Handler) ListTargets(context *gin.Context) {
 		return
 	}
 
-	targets, listErr := handler.targetService.List(context.Request.Context(), userID, role, limit, offset)
+	targetFilter, filterOK := parseTargetFilter(context)
+	if !filterOK {
+		writeError(context, http.StatusBadRequest, "invalid target filter params")
+		return
+	}
+
+	targets, listErr := handler.targetService.List(context.Request.Context(), userID, limit, offset, targetFilter)
 	if listErr != nil {
-		handler.logger.Error("list targets failed", "error", listErr, "user_id", userID, "role", role)
+		handler.logger.Error("list targets failed", "error", listErr, "user_id", userID)
 		writeError(context, http.StatusInternalServerError, "internal server error")
 		return
 	}
 
 	context.JSON(http.StatusOK, targets)
+}
+
+// ListAllTargets returns all targets for admin.
+func (handler *Handler) ListAllTargets(context *gin.Context) {
+	_, role, identityOK := extractIdentity(context)
+	if !identityOK {
+		writeError(context, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	limit, offset, parseOK := parsePagination(context)
+	if !parseOK {
+		writeError(context, http.StatusBadRequest, "invalid pagination params")
+		return
+	}
+
+	targetFilter, filterOK := parseTargetFilter(context)
+	if !filterOK {
+		writeError(context, http.StatusBadRequest, "invalid target filter params")
+		return
+	}
+
+	targets, listErr := handler.targetService.ListAllForAdmin(context.Request.Context(), role, limit, offset, targetFilter)
+	if listErr != nil {
+		if errors.Is(listErr, service.ErrTargetAccessDenied) {
+			writeError(context, http.StatusForbidden, "forbidden")
+			return
+		}
+
+		handler.logger.Error("list all targets failed", "error", listErr)
+		writeError(context, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	context.JSON(http.StatusOK, targets)
+}
+
+// GetTargetByID returns a specific target by id.
+func (handler *Handler) GetTargetByID(context *gin.Context) {
+	userID, role, identityOK := extractIdentity(context)
+	if !identityOK {
+		writeError(context, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	targetID := strings.TrimSpace(context.Param("id"))
+	if targetID == "" {
+		writeError(context, http.StatusBadRequest, "target id is required")
+		return
+	}
+
+	target, getErr := handler.targetService.GetByID(context.Request.Context(), userID, role, targetID)
+	if getErr != nil {
+		if errors.Is(getErr, service.ErrTargetNotFound) {
+			writeError(context, http.StatusNotFound, "target not found")
+			return
+		}
+
+		if errors.Is(getErr, service.ErrTargetAccessDenied) {
+			writeError(context, http.StatusForbidden, "forbidden")
+			return
+		}
+
+		handler.logger.Error("get target by id failed", "error", getErr, "user_id", userID, "target_id", targetID)
+		writeError(context, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	context.JSON(http.StatusOK, target)
 }
 
 // GetTargetStats returns target statistics.
@@ -173,7 +248,7 @@ func (handler *Handler) UpdateTarget(context *gin.Context) {
 	context.JSON(http.StatusOK, updatedTarget)
 }
 
-// DeleteTarget handles target deactivation.
+// DeleteTarget handles target deletion.
 func (handler *Handler) DeleteTarget(context *gin.Context) {
 	userID, role, identityOK := extractIdentity(context)
 	if !identityOK {
@@ -205,6 +280,36 @@ func (handler *Handler) DeleteTarget(context *gin.Context) {
 	}
 
 	context.Status(http.StatusNoContent)
+}
+
+func parseTargetFilter(context *gin.Context) (service.ListFilter, bool) {
+	targetFilter := service.ListFilter{}
+
+	nameQuery := strings.TrimSpace(context.Query("name"))
+	if nameQuery != "" {
+		targetFilter.NameContains = &nameQuery
+	}
+
+	urlQuery := strings.TrimSpace(context.Query("url"))
+	if urlQuery != "" {
+		targetFilter.URLContains = &urlQuery
+	}
+
+	methodQuery := strings.TrimSpace(context.Query("method"))
+	if methodQuery != "" {
+		targetFilter.Method = &methodQuery
+	}
+
+	isActiveQuery := strings.TrimSpace(context.Query("is_active"))
+	if isActiveQuery != "" {
+		parsedIsActive, parseErr := strconv.ParseBool(isActiveQuery)
+		if parseErr != nil {
+			return service.ListFilter{}, false
+		}
+		targetFilter.IsActive = &parsedIsActive
+	}
+
+	return targetFilter, true
 }
 
 func extractIdentity(context *gin.Context) (string, string, bool) {

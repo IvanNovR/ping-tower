@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -76,4 +77,35 @@ func (repository *UserRepository) UpdateAuthFields(
 	}
 
 	return nil
+}
+
+// ListWithFilters returns users filtered by role/email with pagination.
+func (repository *UserRepository) ListWithFilters(
+	context context.Context,
+	role string,
+	emailContains string,
+	limit int,
+	offset int,
+) ([]models.User, error) {
+	queryBuilder := repository.database.WithContext(context).Model(&models.User{})
+
+	if strings.TrimSpace(role) != "" {
+		queryBuilder = queryBuilder.Where("role = ?", strings.TrimSpace(role))
+	}
+
+	if strings.TrimSpace(emailContains) != "" {
+		queryBuilder = queryBuilder.Where("email ILIKE ?", "%"+strings.TrimSpace(emailContains)+"%")
+	}
+
+	var users []models.User
+	queryErr := queryBuilder.
+		Order("created_at DESC").
+		Limit(limit).
+		Offset(offset).
+		Find(&users).Error
+	if queryErr != nil {
+		return nil, fmt.Errorf("list users with filters: %w", queryErr)
+	}
+
+	return users, nil
 }

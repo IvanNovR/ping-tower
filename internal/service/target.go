@@ -65,6 +65,14 @@ type UpdateInput struct {
 	IsActive    *bool
 }
 
+// ListFilter contains optional target search filters.
+type ListFilter struct {
+	NameContains *string
+	URLContains  *string
+	Method       *string
+	IsActive     *bool
+}
+
 // Stats contains aggregated target statistics.
 type Stats struct {
 	Uptime24h     float64 `json:"uptime_24h"`
@@ -122,14 +130,47 @@ func (service *TargetService) Create(context context.Context, ownerID string, in
 	return target, nil
 }
 
-// List returns targets visible for the current user.
-func (service *TargetService) List(context context.Context, userID string, role string, limit int, offset int) ([]models.Target, error) {
+// List returns only targets owned by the current user.
+func (service *TargetService) List(context context.Context, userID string, limit int, offset int, filter ListFilter) ([]models.Target, error) {
 	effectiveLimit, effectiveOffset := normalizeTargetPagination(limit, offset)
-	if role == models.UserRoleAdmin {
-		return service.targetRepository.ListAll(context, effectiveLimit, effectiveOffset)
+	normalizedFilter := normalizeTargetListFilter(filter)
+
+	return service.targetRepository.ListByOwner(context, userID, normalizedFilter, effectiveLimit, effectiveOffset)
+}
+
+// ListAllForAdmin returns all existing targets for admin only.
+func (service *TargetService) ListAllForAdmin(
+	context context.Context,
+	requesterRole string,
+	limit int,
+	offset int,
+	filter ListFilter,
+) ([]models.Target, error) {
+	if requesterRole != models.UserRoleAdmin {
+		return nil, ErrTargetAccessDenied
 	}
 
-	return service.targetRepository.ListByOwner(context, userID, effectiveLimit, effectiveOffset)
+	effectiveLimit, effectiveOffset := normalizeTargetPagination(limit, offset)
+	normalizedFilter := normalizeTargetListFilter(filter)
+
+	return service.targetRepository.ListAll(context, normalizedFilter, effectiveLimit, effectiveOffset)
+}
+
+// GetByID returns target by id for owner/admin.
+func (service *TargetService) GetByID(context context.Context, userID string, role string, targetID string) (*models.Target, error) {
+	target, findErr := service.targetRepository.FindByID(context, targetID)
+	if findErr != nil {
+		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return nil, ErrTargetNotFound
+		}
+		return nil, fmt.Errorf("find target by id: %w", findErr)
+	}
+
+	if role != models.UserRoleAdmin && target.OwnerID != userID {
+		return nil, ErrTargetAccessDenied
+	}
+
+	return target, nil
 }
 
 // GetStats returns target stats for the last 24 hours with access validation.
@@ -306,6 +347,29 @@ func normalizeTargetPagination(limit int, offset int) (int, int) {
 	}
 
 	return effectiveLimit, effectiveOffset
+}
+
+func normalizeTargetListFilter(filter ListFilter) repository.TargetFilter {
+	normalizedFilter := repository.TargetFilter{IsActive: filter.IsActive}
+
+	if filter.NameContains != nil {
+		trimmedName := strings.TrimSpace(*filter.NameContains)
+		normalizedFilter.NameContains = &trimmedName
+	}
+
+	if filter.URLContains != nil {
+		trimmedURL := strings.TrimSpace(*filter.URLContains)
+		normalizedFilter.URLContains = &trimmedURL
+	}
+
+	if filter.Method != nil {
+		normalizedMethod := strings.ToUpper(strings.TrimSpace(*filter.Method))
+		if normalizedMethod != "" {
+			normalizedFilter.Method = &normalizedMethod
+		}
+	}
+
+	return normalizedFilter
 }
 
 func generateTargetID() (string, error) {

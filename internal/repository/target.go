@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -13,6 +14,14 @@ import (
 // TargetRepository provides target persistence operations.
 type TargetRepository struct {
 	database *gorm.DB
+}
+
+// TargetFilter contains optional query filters for target search.
+type TargetFilter struct {
+	NameContains *string
+	URLContains  *string
+	Method       *string
+	IsActive     *bool
 }
 
 // NewTargetRepository creates a target repository.
@@ -31,10 +40,20 @@ func (repository *TargetRepository) Create(context context.Context, target *mode
 }
 
 // ListByOwner returns targets for a specific owner with pagination.
-func (repository *TargetRepository) ListByOwner(context context.Context, ownerID string, limit int, offset int) ([]models.Target, error) {
+func (repository *TargetRepository) ListByOwner(
+	context context.Context,
+	ownerID string,
+	filter TargetFilter,
+	limit int,
+	offset int,
+) ([]models.Target, error) {
 	var targets []models.Target
-	queryErr := repository.database.WithContext(context).
-		Where("owner_id = ?", ownerID).
+	queryBuilder := repository.database.WithContext(context).
+		Model(&models.Target{}).
+		Where("owner_id = ?", ownerID)
+	queryBuilder = applyTargetFilter(queryBuilder, filter)
+
+	queryErr := queryBuilder.
 		Order("created_at DESC").
 		Limit(limit).
 		Offset(offset).
@@ -47,9 +66,12 @@ func (repository *TargetRepository) ListByOwner(context context.Context, ownerID
 }
 
 // ListAll returns all targets with pagination.
-func (repository *TargetRepository) ListAll(context context.Context, limit int, offset int) ([]models.Target, error) {
+func (repository *TargetRepository) ListAll(context context.Context, filter TargetFilter, limit int, offset int) ([]models.Target, error) {
 	var targets []models.Target
-	queryErr := repository.database.WithContext(context).
+	queryBuilder := repository.database.WithContext(context).Model(&models.Target{})
+	queryBuilder = applyTargetFilter(queryBuilder, filter)
+
+	queryErr := queryBuilder.
 		Order("created_at DESC").
 		Limit(limit).
 		Offset(offset).
@@ -125,4 +147,24 @@ func (repository *TargetRepository) DeleteByID(context context.Context, targetID
 	}
 
 	return nil
+}
+
+func applyTargetFilter(queryBuilder *gorm.DB, filter TargetFilter) *gorm.DB {
+	if filter.NameContains != nil && strings.TrimSpace(*filter.NameContains) != "" {
+		queryBuilder = queryBuilder.Where("name ILIKE ?", "%"+strings.TrimSpace(*filter.NameContains)+"%")
+	}
+
+	if filter.URLContains != nil && strings.TrimSpace(*filter.URLContains) != "" {
+		queryBuilder = queryBuilder.Where("url ILIKE ?", "%"+strings.TrimSpace(*filter.URLContains)+"%")
+	}
+
+	if filter.Method != nil && strings.TrimSpace(*filter.Method) != "" {
+		queryBuilder = queryBuilder.Where("method = ?", strings.TrimSpace(*filter.Method))
+	}
+
+	if filter.IsActive != nil {
+		queryBuilder = queryBuilder.Where("is_active = ?", *filter.IsActive)
+	}
+
+	return queryBuilder
 }

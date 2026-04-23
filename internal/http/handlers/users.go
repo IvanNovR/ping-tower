@@ -8,8 +8,16 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"ping-tower/internal/models"
 	"ping-tower/internal/service"
 )
+
+type userResponse struct {
+	ID        string `json:"id"`
+	Email     string `json:"email"`
+	Role      string `json:"role"`
+	CreatedAt string `json:"created_at"`
+}
 
 type loginRequest struct {
 	Email    string `json:"email"`
@@ -241,4 +249,89 @@ func (handler *Handler) AdminUpdateUser(context *gin.Context) {
 	}
 
 	context.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
+// GetUserByID returns user profile by id for self or admin.
+func (handler *Handler) GetUserByID(context *gin.Context) {
+	requesterUserID, requesterRole, identityOK := extractIdentity(context)
+	if !identityOK {
+		writeError(context, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	targetUserID := strings.TrimSpace(context.Param("id"))
+	if targetUserID == "" {
+		writeError(context, http.StatusBadRequest, "user id is required")
+		return
+	}
+
+	user, getErr := handler.userService.GetByID(context.Request.Context(), requesterUserID, requesterRole, targetUserID)
+	if getErr != nil {
+		if errors.Is(getErr, service.ErrUserNotFound) {
+			writeError(context, http.StatusNotFound, "user not found")
+			return
+		}
+
+		if errors.Is(getErr, service.ErrUserAccessDenied) {
+			writeError(context, http.StatusForbidden, "forbidden")
+			return
+		}
+
+		handler.logger.Error("get user by id failed", "error", getErr, "requester_user_id", requesterUserID, "target_user_id", targetUserID)
+		writeError(context, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	context.JSON(http.StatusOK, toUserResponse(*user))
+}
+
+// SearchUsers returns users filtered by role/email for admin.
+func (handler *Handler) SearchUsers(context *gin.Context) {
+	_, requesterRole, identityOK := extractIdentity(context)
+	if !identityOK {
+		writeError(context, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	limit, offset, parseOK := parsePagination(context)
+	if !parseOK {
+		writeError(context, http.StatusBadRequest, "invalid pagination params")
+		return
+	}
+
+	roleFilter := strings.TrimSpace(context.Query("role"))
+	emailFilter := strings.TrimSpace(context.Query("email"))
+
+	users, searchErr := handler.userService.Search(context.Request.Context(), requesterRole, roleFilter, emailFilter, limit, offset)
+	if searchErr != nil {
+		if errors.Is(searchErr, service.ErrUserAccessDenied) {
+			writeError(context, http.StatusForbidden, "forbidden")
+			return
+		}
+
+		if errors.Is(searchErr, service.ErrInvalidRole) {
+			writeError(context, http.StatusBadRequest, "role must be user or admin")
+			return
+		}
+
+		handler.logger.Error("search users failed", "error", searchErr)
+		writeError(context, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	userResponses := make([]userResponse, 0, len(users))
+	for _, user := range users {
+		userResponses = append(userResponses, toUserResponse(user))
+	}
+
+	context.JSON(http.StatusOK, userResponses)
+}
+
+func toUserResponse(user models.User) userResponse {
+	return userResponse{
+		ID:        user.ID,
+		Email:     user.Email,
+		Role:      user.Role,
+		CreatedAt: user.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+	}
 }
