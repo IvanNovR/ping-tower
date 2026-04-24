@@ -181,6 +181,38 @@
 <!--          <div id="statsBlock" class="text-secondary">Выберите «Статистика» у нужной цели.</div>-->
 <!--        </div>-->
 <!--      </div>-->
+    </div>
+
+    <div class="tab-pane fade" id="account-pane" role="tabpanel" aria-labelledby="account-tab">
+      <div class="card shadow-sm border-secondary mb-3">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h2 class="h5 mb-0">Telegram</h2>
+            <div class="d-flex gap-2">
+              <button id="telegramLinkButton" class="btn btn-sm btn-outline-primary" type="button" hidden>Привязать</button>
+              <button id="telegramUnlinkButton" class="btn btn-sm btn-outline-warning" type="button" hidden>Отвязать</button>
+            </div>
+          </div>
+          <div id="telegramStatusLabel" class="text-secondary small">Статус неизвестен.</div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-secondary mb-3">
+        <div class="card-body">
+          <h2 class="h5">Смена пароля</h2>
+          <form id="changePasswordForm" class="row g-2">
+            <div class="col-12 col-lg-4">
+              <input id="currentPasswordInput" class="form-control bg-dark text-light border-secondary" type="password" placeholder="Текущий пароль" required>
+            </div>
+            <div class="col-12 col-lg-4">
+              <input id="newPasswordInput" class="form-control bg-dark text-light border-secondary" type="password" minlength="8" placeholder="Новый пароль" required>
+            </div>
+            <div class="col-12 col-lg-4 d-grid">
+              <button class="btn btn-outline-info" type="submit">Обновить пароль</button>
+            </div>
+          </form>
+        </div>
+      </div>
 
       <div id="adminPanel" hidden>
         <div class="card shadow-sm border-secondary mb-3">
@@ -240,38 +272,6 @@
               </table>
             </div>
           </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="tab-pane fade" id="account-pane" role="tabpanel" aria-labelledby="account-tab">
-      <div class="card shadow-sm border-secondary mb-3">
-        <div class="card-body">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h2 class="h5 mb-0">Telegram</h2>
-            <div class="d-flex gap-2">
-              <button id="telegramLinkButton" class="btn btn-sm btn-outline-primary" type="button" hidden>Привязать</button>
-              <button id="telegramUnlinkButton" class="btn btn-sm btn-outline-warning" type="button" hidden>Отвязать</button>
-            </div>
-          </div>
-          <div id="telegramStatusLabel" class="text-secondary small">Статус неизвестен.</div>
-        </div>
-      </div>
-
-      <div class="card shadow-sm border-secondary mb-3">
-        <div class="card-body">
-          <h2 class="h5">Смена пароля</h2>
-          <form id="changePasswordForm" class="row g-2">
-            <div class="col-12 col-lg-4">
-              <input id="currentPasswordInput" class="form-control bg-dark text-light border-secondary" type="password" placeholder="Текущий пароль" required>
-            </div>
-            <div class="col-12 col-lg-4">
-              <input id="newPasswordInput" class="form-control bg-dark text-light border-secondary" type="password" minlength="8" placeholder="Новый пароль" required>
-            </div>
-            <div class="col-12 col-lg-4 d-grid">
-              <button class="btn btn-outline-info" type="submit">Обновить пароль</button>
-            </div>
-          </form>
         </div>
       </div>
     </div>
