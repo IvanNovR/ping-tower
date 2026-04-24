@@ -2,10 +2,15 @@ package worker
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -173,42 +178,9 @@ func (checker *Checker) executeCheck(ctx context.Context, target models.Target) 
 	requestContext, cancelRequest := context.WithTimeout(ctx, requestTimeout)
 	defer cancelRequest()
 
-	request, buildRequestErr := http.NewRequestWithContext(requestContext, target.Method, target.URL, nil)
-	if buildRequestErr != nil {
-		checker.logger.Error("failed to build request", "target_id", target.ID, "error", buildRequestErr)
-		checker.persistCheckResult(ctx, target.ID, 0, 0, false, buildRequestErr.Error())
-		return
-	}
-	request.Header.Set("User-Agent", checkerUserAgent)
-	for requestHeaderName, requestHeaderValue := range target.RequestHeaders {
-		trimmedHeaderName := strings.TrimSpace(requestHeaderName)
-		if trimmedHeaderName == "" {
-			continue
-		}
-		request.Header.Set(trimmedHeaderName, requestHeaderValue)
-	}
-
 	startedAt := time.Now()
-	response, requestErr := checker.httpClient.Do(request)
+	statusCode, success, errorMessage := checker.runProbe(requestContext, target)
 	responseDurationMS := int(time.Since(startedAt).Milliseconds())
-
-	statusCode := 0
-	errorMessage := ""
-	success := false
-
-	if response != nil {
-		statusCode = response.StatusCode
-		_, _ = io.Copy(io.Discard, response.Body)
-		_ = response.Body.Close()
-	}
-
-	if requestErr != nil {
-		errorMessage = requestErr.Error()
-	} else if statusCode >= http.StatusBadRequest {
-		errorMessage = fmt.Sprintf("unexpected status code: %d", statusCode)
-	} else {
-		success = true
-	}
 
 	if persistErr := checker.persistCheckResult(ctx, target.ID, statusCode, responseDurationMS, success, errorMessage); persistErr != nil {
 		checker.logger.Error("failed to persist check result", "target_id", target.ID, "error", persistErr)
@@ -228,10 +200,159 @@ func (checker *Checker) executeCheck(ctx context.Context, target models.Target) 
 	checker.logger.Warn(
 		"target check failed",
 		"target_id", target.ID,
+		"probe_type", normalizeProbeType(target.ProbeType),
 		"status_code", statusCode,
 		"response_time_ms", responseDurationMS,
 		"error", errorMessage,
 	)
+}
+
+func (checker *Checker) runProbe(ctx context.Context, target models.Target) (int, bool, string) {
+	switch normalizeProbeType(target.ProbeType) {
+	case "tcp_connect":
+		return checker.runTCPProbe(ctx, target)
+	case "tls_handshake":
+		return checker.runTLSProbe(ctx, target)
+	case "dns_lookup":
+		return checker.runDNSProbe(ctx, target)
+	case "websocket_handshake":
+		return checker.runWebSocketHandshakeProbe(ctx, target)
+	default:
+		return checker.runHTTPProbe(ctx, target)
+	}
+}
+
+func (checker *Checker) runHTTPProbe(ctx context.Context, target models.Target) (int, bool, string) {
+	request, buildRequestErr := http.NewRequestWithContext(ctx, target.Method, target.URL, nil)
+	if buildRequestErr != nil {
+		return 0, false, buildRequestErr.Error()
+	}
+
+	request.Header.Set("User-Agent", checkerUserAgent)
+	for requestHeaderName, requestHeaderValue := range target.RequestHeaders {
+		trimmedHeaderName := strings.TrimSpace(requestHeaderName)
+		if trimmedHeaderName == "" {
+			continue
+		}
+		request.Header.Set(trimmedHeaderName, requestHeaderValue)
+	}
+
+	response, requestErr := checker.httpClient.Do(request)
+	statusCode := 0
+	if response != nil {
+		statusCode = response.StatusCode
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+	}
+
+	if requestErr != nil {
+		return statusCode, false, requestErr.Error()
+	}
+
+	if statusCode >= http.StatusBadRequest {
+		return statusCode, false, fmt.Sprintf("unexpected status code: %d", statusCode)
+	}
+
+	return statusCode, true, ""
+}
+
+func (checker *Checker) runTCPProbe(ctx context.Context, target models.Target) (int, bool, string) {
+	dialer := &net.Dialer{}
+	connection, dialErr := dialer.DialContext(ctx, "tcp", strings.TrimSpace(target.URL))
+	if dialErr != nil {
+		return 0, false, dialErr.Error()
+	}
+	_ = connection.Close()
+
+	return 0, true, ""
+}
+
+func (checker *Checker) runTLSProbe(ctx context.Context, target models.Target) (int, bool, string) {
+	trimmedAddress := strings.TrimSpace(target.URL)
+	host, _, splitErr := net.SplitHostPort(trimmedAddress)
+	if splitErr != nil {
+		return 0, false, splitErr.Error()
+	}
+
+	dialer := &net.Dialer{}
+	rawConnection, dialErr := dialer.DialContext(ctx, "tcp", trimmedAddress)
+	if dialErr != nil {
+		return 0, false, dialErr.Error()
+	}
+
+	serverName := strings.Trim(host, "[]")
+	tlsConnection := tls.Client(rawConnection, &tls.Config{ServerName: serverName, MinVersion: tls.VersionTLS12})
+	handshakeErr := tlsConnection.HandshakeContext(ctx)
+	if handshakeErr != nil {
+		_ = tlsConnection.Close()
+		return 0, false, handshakeErr.Error()
+	}
+	_ = tlsConnection.Close()
+
+	return 0, true, ""
+}
+
+func (checker *Checker) runDNSProbe(ctx context.Context, target models.Target) (int, bool, string) {
+	hostRecords, lookupErr := net.DefaultResolver.LookupHost(ctx, strings.TrimSpace(target.URL))
+	if lookupErr != nil {
+		return 0, false, lookupErr.Error()
+	}
+
+	if len(hostRecords) == 0 {
+		return 0, false, "no DNS records returned"
+	}
+
+	return 0, true, ""
+}
+
+func (checker *Checker) runWebSocketHandshakeProbe(ctx context.Context, target models.Target) (int, bool, string) {
+	parsedURL, parseErr := url.Parse(strings.TrimSpace(target.URL))
+	if parseErr != nil {
+		return 0, false, parseErr.Error()
+	}
+
+	handshakeURL := *parsedURL
+	if parsedURL.Scheme == "wss" {
+		handshakeURL.Scheme = "https"
+	} else {
+		handshakeURL.Scheme = "http"
+	}
+
+	request, buildRequestErr := http.NewRequestWithContext(ctx, http.MethodGet, handshakeURL.String(), nil)
+	if buildRequestErr != nil {
+		return 0, false, buildRequestErr.Error()
+	}
+
+	request.Header.Set("Connection", "Upgrade")
+	request.Header.Set("Upgrade", "websocket")
+	request.Header.Set("Sec-WebSocket-Version", "13")
+	request.Header.Set("Sec-WebSocket-Key", generateWebSocketKey())
+	request.Header.Set("User-Agent", checkerUserAgent)
+	for requestHeaderName, requestHeaderValue := range target.RequestHeaders {
+		trimmedHeaderName := strings.TrimSpace(requestHeaderName)
+		if trimmedHeaderName == "" {
+			continue
+		}
+		request.Header.Set(trimmedHeaderName, requestHeaderValue)
+	}
+
+	response, requestErr := checker.httpClient.Do(request)
+	statusCode := 0
+	if response != nil {
+		statusCode = response.StatusCode
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+	}
+
+	if requestErr != nil {
+		return statusCode, false, requestErr.Error()
+	}
+
+	if statusCode != http.StatusSwitchingProtocols {
+		return statusCode, false, fmt.Sprintf("unexpected websocket handshake status: %d", statusCode)
+	}
+
+	return statusCode, true, ""
 }
 
 func (checker *Checker) persistCheckResult(
@@ -278,6 +399,10 @@ func (checker *Checker) stopAllRunners() {
 }
 
 func shouldRestartRunner(currentTarget models.Target, nextTarget models.Target) bool {
+	if normalizeProbeType(currentTarget.ProbeType) != normalizeProbeType(nextTarget.ProbeType) {
+		return true
+	}
+
 	if !strings.EqualFold(currentTarget.Method, nextTarget.Method) {
 		return true
 	}
@@ -289,6 +414,24 @@ func shouldRestartRunner(currentTarget models.Target, nextTarget models.Target) 
 	return currentTarget.URL != nextTarget.URL ||
 		currentTarget.IntervalSec != nextTarget.IntervalSec ||
 		currentTarget.TimeoutSec != nextTarget.TimeoutSec
+}
+
+func normalizeProbeType(rawProbeType string) string {
+	normalizedProbeType := strings.TrimSpace(strings.ToLower(rawProbeType))
+	if normalizedProbeType == "" {
+		return "http"
+	}
+
+	return normalizedProbeType
+}
+
+func generateWebSocketKey() string {
+	randomBytes := make([]byte, 16)
+	if _, randomErr := rand.Read(randomBytes); randomErr != nil {
+		return "dGhlIHNhbXBsZSBub25jZQ=="
+	}
+
+	return base64.StdEncoding.EncodeToString(randomBytes)
 }
 
 func headersEqual(leftHeaders map[string]string, rightHeaders map[string]string) bool {

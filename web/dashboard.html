@@ -119,9 +119,18 @@
               <input id="targetName" class="form-control bg-dark text-light border-secondary" type="text" placeholder="Название" required>
             </div>
             <div class="col-12 col-md-4">
-              <input id="targetURL" class="form-control bg-dark text-light border-secondary" type="url" placeholder="https://example.com" required>
+              <input id="targetURL" class="form-control bg-dark text-light border-secondary" type="text" placeholder="endpoint (https://..., ws://..., host:port, domain)" required>
             </div>
-            <div class="col-6 col-md-1">
+            <div class="col-6 col-md-2">
+              <select id="targetProbeType" class="form-select bg-dark text-light border-secondary" title="Тип проверки">
+                <option value="http" selected>HTTP</option>
+                <option value="websocket_handshake">WebSocket handshake</option>
+                <option value="tcp_connect">TCP connect</option>
+                <option value="tls_handshake">TLS handshake</option>
+                <option value="dns_lookup">DNS lookup</option>
+              </select>
+            </div>
+            <div id="createMethodGroup" class="col-6 col-md-1">
               <select id="targetMethod" class="form-select bg-dark text-light border-secondary" title="Метод">
                 <option value="GET" selected>GET</option>
                 <option value="POST">POST</option>
@@ -141,8 +150,8 @@
             <div class="col-12 col-md-1 d-grid">
               <button class="btn btn-success" type="submit">+</button>
             </div>
-            <div class="col-12">
-              <textarea id="targetHeaders" class="form-control bg-dark text-light border-secondary" rows="2" placeholder="Заголовки (по одному на строку):&#10;Authorization: Bearer your-token&#10;X-Env: prod"></textarea>
+            <div id="createHeadersGroup" class="col-12">
+              <textarea id="targetHeaders" class="form-control bg-dark text-light border-secondary" rows="4" placeholder="Заголовки (по одному на строку):&#10;Authorization: Bearer your-token&#10;X-Env: prod"></textarea>
             </div>
           </form>
 
@@ -151,6 +160,7 @@
               <thead>
               <tr>
                 <th>Название</th>
+                <th>Тип</th>
                 <th>URL</th>
                 <th>Метод</th>
                 <th>Интервал</th>
@@ -304,6 +314,76 @@
   </div>
 </div>
 
+<div class="modal fade" id="editTargetModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content border-secondary">
+      <div class="modal-header">
+        <h3 class="modal-title fs-5">Редактирование цели</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form id="editTargetForm">
+        <div class="modal-body">
+          <input id="editTargetID" type="hidden">
+          <div class="row g-2">
+            <div class="col-12 col-md-4">
+              <label class="form-label small text-secondary mb-1" for="editTargetName">Название</label>
+              <input id="editTargetName" class="form-control bg-dark text-light border-secondary" type="text" required>
+            </div>
+            <div class="col-12 col-md-5">
+              <label class="form-label small text-secondary mb-1" for="editTargetURL">Endpoint</label>
+              <input id="editTargetURL" class="form-control bg-dark text-light border-secondary" type="text" required>
+            </div>
+            <div class="col-12 col-md-3">
+              <label class="form-label small text-secondary mb-1" for="editTargetProbeType">Тип</label>
+              <select id="editTargetProbeType" class="form-select bg-dark text-light border-secondary">
+                <option value="http">HTTP</option>
+                <option value="websocket_handshake">WebSocket handshake</option>
+                <option value="tcp_connect">TCP connect</option>
+                <option value="tls_handshake">TLS handshake</option>
+                <option value="dns_lookup">DNS lookup</option>
+              </select>
+            </div>
+            <div id="editMethodGroup" class="col-12 col-md-3">
+              <label class="form-label small text-secondary mb-1" for="editTargetMethod">HTTP метод</label>
+              <select id="editTargetMethod" class="form-select bg-dark text-light border-secondary">
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+                <option value="DELETE">DELETE</option>
+                <option value="HEAD">HEAD</option>
+                <option value="OPTIONS">OPTIONS</option>
+              </select>
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small text-secondary mb-1" for="editTargetInterval">Интервал, сек</label>
+              <input id="editTargetInterval" class="form-control bg-dark text-light border-secondary" type="number" min="10" required>
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small text-secondary mb-1" for="editTargetTimeout">Таймаут, сек</label>
+              <input id="editTargetTimeout" class="form-control bg-dark text-light border-secondary" type="number" min="1" required>
+            </div>
+            <div class="col-12 col-md-3 d-flex align-items-end">
+              <div class="form-check mt-2">
+                <input id="editTargetIsActive" class="form-check-input" type="checkbox">
+                <label class="form-check-label" for="editTargetIsActive">Активна</label>
+              </div>
+            </div>
+            <div id="editHeadersGroup" class="col-12">
+              <label class="form-label small text-secondary mb-1" for="editTargetHeaders">Заголовки</label>
+              <textarea id="editTargetHeaders" class="form-control bg-dark text-light border-secondary" rows="3" placeholder="Header: Value"></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+          <button type="submit" class="btn btn-primary">Сохранить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/js/bootstrap.bundle.min.js" integrity="sha384-ndDqU0Gzau9qJ1lfW4pNLlhNTkCfHzAVBReH9diLvGRem5+R9g2FzA8ZGN954O5Q" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.min.js"></script>
 <script>
@@ -328,9 +408,14 @@
   const overviewPeriodSelect = document.getElementById("overviewPeriodSelect");
   const overviewGroupSelect = document.getElementById("overviewGroupSelect");
   const overviewSummary = document.getElementById("overviewSummary");
+  const createMethodGroup = document.getElementById("createMethodGroup");
+  const createHeadersGroup = document.getElementById("createHeadersGroup");
+  const editMethodGroup = document.getElementById("editMethodGroup");
+  const editHeadersGroup = document.getElementById("editHeadersGroup");
 
   const telegramLinkModal = new bootstrap.Modal(document.getElementById("telegramLinkModal"));
   const telegramUnlinkModal = new bootstrap.Modal(document.getElementById("telegramUnlinkModal"));
+  const editTargetModal = new bootstrap.Modal(document.getElementById("editTargetModal"));
 
   let currentSession = null;
   let cachedTargets = [];
@@ -514,6 +599,57 @@
     return parsedHeaders;
   }
 
+  function probeUsesHTTPMethod(probeType) {
+    return String(probeType || "").toLowerCase() === "http";
+  }
+
+  function probeUsesHeaders(probeType) {
+    const normalizedProbeType = String(probeType || "").toLowerCase();
+    return normalizedProbeType === "http" || normalizedProbeType === "websocket_handshake";
+  }
+
+  function syncCreateProbeSpecificFields() {
+    const selectedProbeType = document.getElementById("targetProbeType").value;
+    const methodVisible = probeUsesHTTPMethod(selectedProbeType);
+    const headersVisible = probeUsesHeaders(selectedProbeType);
+
+    createMethodGroup.hidden = !methodVisible;
+    createHeadersGroup.hidden = !headersVisible;
+
+    if (!methodVisible) {
+      document.getElementById("targetMethod").value = "GET";
+    }
+    if (!headersVisible) {
+      document.getElementById("targetHeaders").value = "";
+    }
+  }
+
+  function syncEditProbeSpecificFields() {
+    const selectedProbeType = document.getElementById("editTargetProbeType").value;
+    const methodVisible = probeUsesHTTPMethod(selectedProbeType);
+    const headersVisible = probeUsesHeaders(selectedProbeType);
+
+    editMethodGroup.hidden = !methodVisible;
+    editHeadersGroup.hidden = !headersVisible;
+
+    if (!methodVisible) {
+      document.getElementById("editTargetMethod").value = "GET";
+    }
+    if (!headersVisible) {
+      document.getElementById("editTargetHeaders").value = "";
+    }
+  }
+
+  function headersMapToText(headersMap) {
+    if (!headersMap || typeof headersMap !== "object") {
+      return "";
+    }
+
+    return Object.entries(headersMap)
+      .map(([headerName, headerValue]) => `${headerName}: ${headerValue}`)
+      .join("\n");
+  }
+
   function extractTargetNameFromMessage(message) {
     if (!message) {
       return "Неизвестная цель";
@@ -556,13 +692,15 @@
       const row = document.createElement("tr");
       row.innerHTML = `
         <td>${target.name}</td>
+        <td><span class="badge text-bg-secondary">${target.probe_type}</span></td>
         <td>${target.url}</td>
-        <td>${target.method}</td>
+        <td><span class="badge text-bg-secondary">${target.method}</span></td>
         <td>${target.interval_sec}s</td>
         <td>${target.timeout_sec}s</td>
-        <td>${target.is_active ? "active" : "paused"}</td>
+        <td><span class="badge text-bg-secondary">${target.is_active ? "active" : "paused"}</span></td>
         <td class="text-end">
           <button class="btn btn-sm btn-outline-secondary" data-action="toggle" data-id="${target.id}">${target.is_active ? "Pause" : "Start"}</button>
+          <button class="btn btn-sm btn-outline-primary" data-action="edit" data-id="${target.id}">Редактировать</button>
           <button class="btn btn-sm btn-outline-danger" data-action="delete" data-id="${target.id}">Удалить</button>
         </td>
       `;
@@ -669,7 +807,7 @@
     for (const target of targets) {
       const option = document.createElement("option");
       option.value = target.id;
-      option.textContent = `${target.name} (${target.url})`;
+      option.textContent = `${target.name} [${target.probe_type || "http"}] (${target.url})`;
       overviewTargetSelect.appendChild(option);
     }
 
@@ -861,15 +999,16 @@
 
     const target = cachedTargets.find((candidateTarget) => candidateTarget.id === selectedTargetID);
     const targetName = target ? target.name : selectedTargetID;
+    const targetProbeType = target ? (target.probe_type || "http") : "unknown";
 
     if (groupedSeries.length === 0) {
-      overviewSummary.textContent = `Нет данных за выбранный период для цели ${targetName}.`;
+      overviewSummary.textContent = `Нет данных за выбранный период для цели ${targetName} (${targetProbeType}).`;
       renderAvailabilityChart([]);
       return;
     }
 
     const averageAvailability = groupedSeries.reduce((sum, point) => sum + point.y, 0) / groupedSeries.length;
-    overviewSummary.textContent = `Цель: ${targetName}. Точек: ${groupedSeries.length}. Средняя доступность: ${averageAvailability.toFixed(2)}%.`;
+    overviewSummary.textContent = `Цель: ${targetName} (${targetProbeType}). Точек: ${groupedSeries.length}. Средняя доступность: ${averageAvailability.toFixed(2)}%.`;
     renderAvailabilityChart(groupedSeries);
   }
 
@@ -988,6 +1127,9 @@
     }
   });
 
+  document.getElementById("targetProbeType").addEventListener("change", syncCreateProbeSpecificFields);
+  document.getElementById("editTargetProbeType").addEventListener("change", syncEditProbeSpecificFields);
+
   telegramLinkButton.addEventListener("click", async () => {
     try {
       const response = await apiRequest("/user/telegram/link", {method: "POST"});
@@ -1048,22 +1190,33 @@
     event.preventDefault();
 
     try {
-      const requestHeaders = parseRequestHeaders(document.getElementById("targetHeaders").value);
+      const selectedProbeType = document.getElementById("targetProbeType").value;
+      const requestHeaders = probeUsesHeaders(selectedProbeType)
+        ? parseRequestHeaders(document.getElementById("targetHeaders").value)
+        : {};
+
+      const targetMethod = probeUsesHTTPMethod(selectedProbeType)
+        ? document.getElementById("targetMethod").value
+        : "";
+
       await apiRequest("/targets", {
         method: "POST",
         body: JSON.stringify({
           name: document.getElementById("targetName").value,
           url: document.getElementById("targetURL").value,
-          method: document.getElementById("targetMethod").value,
+          probe_type: selectedProbeType,
+          method: targetMethod,
           request_headers: requestHeaders,
           interval_sec: Number(document.getElementById("targetInterval").value),
           timeout_sec: Number(document.getElementById("targetTimeout").value)
         })
       });
       event.target.reset();
+      document.getElementById("targetProbeType").value = "http";
       document.getElementById("targetMethod").value = "GET";
       document.getElementById("targetInterval").value = "60";
       document.getElementById("targetTimeout").value = "5";
+      syncCreateProbeSpecificFields();
       await loadDashboardData();
       showSuccess("Цель добавлена");
     } catch (error) {
@@ -1081,6 +1234,21 @@
     const action = targetButton.dataset.action;
 
     try {
+      if (action === "edit") {
+        const target = await apiRequest(`/targets/${targetID}`);
+        document.getElementById("editTargetID").value = target.id;
+        document.getElementById("editTargetName").value = target.name;
+        document.getElementById("editTargetURL").value = target.url;
+        document.getElementById("editTargetProbeType").value = target.probe_type || "http";
+        document.getElementById("editTargetMethod").value = target.method || "GET";
+        document.getElementById("editTargetHeaders").value = headersMapToText(target.request_headers || {});
+        document.getElementById("editTargetInterval").value = Number(target.interval_sec);
+        document.getElementById("editTargetTimeout").value = Number(target.timeout_sec);
+        document.getElementById("editTargetIsActive").checked = !!target.is_active;
+        syncEditProbeSpecificFields();
+        editTargetModal.show();
+      }
+
       if (action === "delete") {
         await apiRequest(`/targets/${targetID}`, {method: "DELETE"});
         showSuccess("Цель удалена");
@@ -1101,6 +1269,41 @@
       }
 
       await loadDashboardData();
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  document.getElementById("editTargetForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const editedTargetID = document.getElementById("editTargetID").value;
+    const editedProbeType = document.getElementById("editTargetProbeType").value;
+    const editedRequestHeaders = probeUsesHeaders(editedProbeType)
+      ? parseRequestHeaders(document.getElementById("editTargetHeaders").value)
+      : {};
+    const editedMethod = probeUsesHTTPMethod(editedProbeType)
+      ? document.getElementById("editTargetMethod").value
+      : "";
+
+    try {
+      await apiRequest(`/targets/${editedTargetID}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          name: document.getElementById("editTargetName").value,
+          url: document.getElementById("editTargetURL").value,
+          probe_type: editedProbeType,
+          method: editedMethod,
+          request_headers: editedRequestHeaders,
+          interval_sec: Number(document.getElementById("editTargetInterval").value),
+          timeout_sec: Number(document.getElementById("editTargetTimeout").value),
+          is_active: document.getElementById("editTargetIsActive").checked
+        })
+      });
+
+      editTargetModal.hide();
+      await loadDashboardData();
+      showSuccess("Цель обновлена");
     } catch (error) {
       showError(error.message);
     }
@@ -1147,6 +1350,7 @@
     }
 
     try {
+      syncCreateProbeSpecificFields();
       await initializeDashboard();
     } catch {
       clearSession();

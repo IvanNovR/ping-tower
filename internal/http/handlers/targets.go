@@ -14,6 +14,7 @@ import (
 type createTargetRequest struct {
 	Name           string            `json:"name"`
 	URL            string            `json:"url"`
+	ProbeType      string            `json:"probe_type"`
 	Method         string            `json:"method"`
 	RequestHeaders map[string]string `json:"request_headers"`
 	IntervalSec    int               `json:"interval_sec"`
@@ -23,6 +24,7 @@ type createTargetRequest struct {
 type updateTargetRequest struct {
 	Name           *string            `json:"name"`
 	URL            *string            `json:"url"`
+	ProbeType      *string            `json:"probe_type"`
 	Method         *string            `json:"method"`
 	RequestHeaders *map[string]string `json:"request_headers"`
 	IntervalSec    *int               `json:"interval_sec"`
@@ -47,6 +49,7 @@ func (handler *Handler) CreateTarget(context *gin.Context) {
 	createdTarget, createErr := handler.targetService.Create(context.Request.Context(), userID, service.CreateInput{
 		Name:        request.Name,
 		URL:         request.URL,
+		ProbeType:   request.ProbeType,
 		Method:      request.Method,
 		Headers:     request.RequestHeaders,
 		IntervalSec: request.IntervalSec,
@@ -262,6 +265,7 @@ func (handler *Handler) UpdateTarget(context *gin.Context) {
 	updatedTarget, updateErr := handler.targetService.Update(context.Request.Context(), userID, role, targetID, service.UpdateInput{
 		Name:        request.Name,
 		URL:         request.URL,
+		ProbeType:   request.ProbeType,
 		Method:      request.Method,
 		Headers:     request.RequestHeaders,
 		IntervalSec: request.IntervalSec,
@@ -337,6 +341,11 @@ func parseTargetFilter(context *gin.Context) (service.ListFilter, bool) {
 	urlQuery := strings.TrimSpace(context.Query("url"))
 	if urlQuery != "" {
 		targetFilter.URLContains = &urlQuery
+	}
+
+	probeTypeQuery := strings.TrimSpace(context.Query("probe_type"))
+	if probeTypeQuery != "" {
+		targetFilter.ProbeType = &probeTypeQuery
 	}
 
 	methodQuery := strings.TrimSpace(context.Query("method"))

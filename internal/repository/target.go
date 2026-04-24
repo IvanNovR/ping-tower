@@ -20,6 +20,7 @@ type TargetRepository struct {
 type TargetFilter struct {
 	NameContains *string
 	URLContains  *string
+	ProbeType    *string
 	Method       *string
 	IsActive     *bool
 }
@@ -175,6 +176,10 @@ func applyTargetFilter(queryBuilder *gorm.DB, filter TargetFilter) *gorm.DB {
 
 	if filter.Method != nil && strings.TrimSpace(*filter.Method) != "" {
 		queryBuilder = queryBuilder.Where("method = ?", strings.TrimSpace(*filter.Method))
+	}
+
+	if filter.ProbeType != nil && strings.TrimSpace(*filter.ProbeType) != "" {
+		queryBuilder = queryBuilder.Where("probe_type = ?", strings.TrimSpace(*filter.ProbeType))
 	}
 
 	if filter.IsActive != nil {

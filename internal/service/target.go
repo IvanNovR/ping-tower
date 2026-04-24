@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ var (
 const (
 	minimumIntervalSec     = 10
 	minimumTimeoutSec      = 1
+	defaultProbeType       = "http"
 	defaultHTTPMethod      = "GET"
 	maximumRequestHeaders  = 50
 	maximumHeaderNameLen   = 256
@@ -51,10 +53,19 @@ var allowedHTTPMethods = map[string]struct{}{
 	"OPTIONS": {},
 }
 
+var allowedProbeTypes = map[string]struct{}{
+	"http":                {},
+	"tcp_connect":         {},
+	"tls_handshake":       {},
+	"dns_lookup":          {},
+	"websocket_handshake": {},
+}
+
 // CreateInput contains fields required to create a target.
 type CreateInput struct {
 	Name        string
 	URL         string
+	ProbeType   string
 	Method      string
 	Headers     map[string]string
 	IntervalSec int
@@ -65,6 +76,7 @@ type CreateInput struct {
 type UpdateInput struct {
 	Name        *string
 	URL         *string
+	ProbeType   *string
 	Method      *string
 	Headers     *map[string]string
 	IntervalSec *int
@@ -76,6 +88,7 @@ type UpdateInput struct {
 type ListFilter struct {
 	NameContains *string
 	URLContains  *string
+	ProbeType    *string
 	Method       *string
 	IsActive     *bool
 }
@@ -105,12 +118,17 @@ func NewTargetService(database *gorm.DB) *TargetService {
 func (service *TargetService) Create(context context.Context, ownerID string, input CreateInput) (*models.Target, error) {
 	normalizedName := strings.TrimSpace(input.Name)
 	normalizedURL := strings.TrimSpace(input.URL)
-	normalizedMethod := strings.ToUpper(strings.TrimSpace(input.Method))
-	if normalizedMethod == "" {
-		normalizedMethod = defaultHTTPMethod
+	normalizedProbeType := strings.TrimSpace(strings.ToLower(input.ProbeType))
+	if normalizedProbeType == "" {
+		normalizedProbeType = defaultProbeType
 	}
 
-	if validationErr := validateCreateInput(normalizedName, normalizedURL, normalizedMethod, input.IntervalSec, input.TimeoutSec); validationErr != nil {
+	normalizedMethod, methodErr := normalizeMethodForProbe(normalizedProbeType, input.Method)
+	if methodErr != nil {
+		return nil, methodErr
+	}
+
+	if validationErr := validateCreateInput(normalizedName, normalizedURL, normalizedProbeType, normalizedMethod, input.IntervalSec, input.TimeoutSec); validationErr != nil {
 		return nil, validationErr
 	}
 
@@ -130,6 +148,7 @@ func (service *TargetService) Create(context context.Context, ownerID string, in
 		OwnerID:        ownerID,
 		Name:           normalizedName,
 		URL:            normalizedURL,
+		ProbeType:      normalizedProbeType,
 		Method:         normalizedMethod,
 		RequestHeaders: normalizedHeaders,
 		IntervalSec:    input.IntervalSec,
@@ -273,6 +292,16 @@ func (service *TargetService) Update(context context.Context, userID string, rol
 	}
 
 	updates := map[string]interface{}{}
+	effectiveURL := target.URL
+	effectiveProbeType := strings.TrimSpace(strings.ToLower(target.ProbeType))
+	if effectiveProbeType == "" {
+		effectiveProbeType = defaultProbeType
+	}
+	effectiveMethod := target.Method
+	if strings.TrimSpace(effectiveMethod) == "" {
+		effectiveMethod = defaultHTTPMethod
+	}
+
 	if input.Name != nil {
 		trimmedName := strings.TrimSpace(*input.Name)
 		if trimmedName == "" {
@@ -283,18 +312,37 @@ func (service *TargetService) Update(context context.Context, userID string, rol
 
 	if input.URL != nil {
 		trimmedURL := strings.TrimSpace(*input.URL)
-		if !isValidTargetURL(trimmedURL) {
+		if trimmedURL == "" {
 			return nil, ErrInvalidTargetUpdate
 		}
+		effectiveURL = trimmedURL
 		updates["url"] = trimmedURL
 	}
 
-	if input.Method != nil {
-		normalizedMethod := strings.ToUpper(strings.TrimSpace(*input.Method))
-		if _, exists := allowedHTTPMethods[normalizedMethod]; !exists {
+	if input.ProbeType != nil {
+		normalizedProbeType := strings.TrimSpace(strings.ToLower(*input.ProbeType))
+		if _, exists := allowedProbeTypes[normalizedProbeType]; !exists {
 			return nil, ErrInvalidTargetUpdate
 		}
-		updates["method"] = normalizedMethod
+		effectiveProbeType = normalizedProbeType
+		updates["probe_type"] = normalizedProbeType
+	}
+
+	if input.Method != nil {
+		effectiveMethod = strings.ToUpper(strings.TrimSpace(*input.Method))
+	}
+
+	normalizedEffectiveMethod, methodErr := normalizeMethodForProbe(effectiveProbeType, effectiveMethod)
+	if methodErr != nil {
+		return nil, ErrInvalidTargetUpdate
+	}
+
+	if input.Method != nil || input.ProbeType != nil {
+		updates["method"] = normalizedEffectiveMethod
+	}
+
+	if !isValidTargetEndpoint(effectiveProbeType, effectiveURL) {
+		return nil, ErrInvalidTargetUpdate
 	}
 
 	if input.Headers != nil {
@@ -370,12 +418,16 @@ func (service *TargetService) Delete(context context.Context, userID string, rol
 	return nil
 }
 
-func validateCreateInput(name string, rawURL string, method string, intervalSec int, timeoutSec int) error {
+func validateCreateInput(name string, rawURL string, probeType string, method string, intervalSec int, timeoutSec int) error {
 	if name == "" || rawURL == "" {
 		return ErrInvalidTargetInput
 	}
 
-	if !isValidTargetURL(rawURL) {
+	if _, exists := allowedProbeTypes[probeType]; !exists {
+		return ErrInvalidTargetInput
+	}
+
+	if !isValidTargetEndpoint(probeType, rawURL) {
 		return ErrInvalidTargetInput
 	}
 
@@ -388,6 +440,64 @@ func validateCreateInput(name string, rawURL string, method string, intervalSec 
 	}
 
 	return nil
+}
+
+func normalizeMethodForProbe(probeType string, rawMethod string) (string, error) {
+	normalizedMethod := strings.ToUpper(strings.TrimSpace(rawMethod))
+	if normalizedMethod == "" {
+		normalizedMethod = defaultHTTPMethod
+	}
+
+	if probeType == "http" {
+		if _, exists := allowedHTTPMethods[normalizedMethod]; !exists {
+			return "", ErrInvalidTargetInput
+		}
+		return normalizedMethod, nil
+	}
+
+	if probeType == "websocket_handshake" {
+		if normalizedMethod != defaultHTTPMethod {
+			return "", ErrInvalidTargetInput
+		}
+		return normalizedMethod, nil
+	}
+
+	return defaultHTTPMethod, nil
+}
+
+func isValidTargetEndpoint(probeType string, rawEndpoint string) bool {
+	trimmedEndpoint := strings.TrimSpace(rawEndpoint)
+	if trimmedEndpoint == "" {
+		return false
+	}
+
+	switch probeType {
+	case "http":
+		parsedURL, parseErr := url.ParseRequestURI(trimmedEndpoint)
+		if parseErr != nil {
+			return false
+		}
+		return parsedURL.Scheme == "http" || parsedURL.Scheme == "https"
+	case "websocket_handshake":
+		parsedURL, parseErr := url.ParseRequestURI(trimmedEndpoint)
+		if parseErr != nil {
+			return false
+		}
+		return parsedURL.Scheme == "ws" || parsedURL.Scheme == "wss"
+	case "tcp_connect", "tls_handshake":
+		host, port, splitErr := net.SplitHostPort(trimmedEndpoint)
+		if splitErr != nil {
+			return false
+		}
+		return strings.TrimSpace(host) != "" && strings.TrimSpace(port) != ""
+	case "dns_lookup":
+		if strings.Contains(trimmedEndpoint, "/") || strings.Contains(trimmedEndpoint, ":") {
+			return false
+		}
+		return len(trimmedEndpoint) <= 253
+	default:
+		return false
+	}
 }
 
 func normalizeRequestHeaders(rawHeaders map[string]string) (map[string]string, error) {
@@ -460,6 +570,13 @@ func normalizeTargetListFilter(filter ListFilter) repository.TargetFilter {
 		normalizedMethod := strings.ToUpper(strings.TrimSpace(*filter.Method))
 		if normalizedMethod != "" {
 			normalizedFilter.Method = &normalizedMethod
+		}
+	}
+
+	if filter.ProbeType != nil {
+		normalizedProbeType := strings.ToLower(strings.TrimSpace(*filter.ProbeType))
+		if normalizedProbeType != "" {
+			normalizedFilter.ProbeType = &normalizedProbeType
 		}
 	}
 
