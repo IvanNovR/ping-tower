@@ -37,7 +37,6 @@
           </div>
         </div>
       </div>
-      <a href="/login" class="btn btn-outline-light btn-sm">Авторизация</a>
       <button id="logoutButton" class="btn btn-outline-danger btn-sm" type="button">Выйти</button>
     </div>
   </div>
@@ -152,12 +151,12 @@
         </div>
       </div>
 
-      <div class="card shadow-sm border-secondary mb-3">
-        <div class="card-body">
-          <h2 class="h5">Агрегированная статистика по выбранной цели</h2>
-          <div id="statsBlock" class="text-secondary">Выберите «Статистика» у нужной цели.</div>
-        </div>
-      </div>
+<!--      <div class="card shadow-sm border-secondary mb-3">-->
+<!--        <div class="card-body">-->
+<!--          <h2 class="h5">Агрегированная статистика по выбранной цели</h2>-->
+<!--          <div id="statsBlock" class="text-secondary">Выберите «Статистика» у нужной цели.</div>-->
+<!--        </div>-->
+<!--      </div>-->
 
       <div id="adminPanel" hidden>
         <div class="card shadow-sm border-secondary mb-3">
@@ -518,7 +517,6 @@
         <td>${target.timeout_sec}s</td>
         <td>${target.is_active ? "active" : "paused"}</td>
         <td class="text-end">
-          <button class="btn btn-sm btn-outline-info" data-action="stats" data-id="${target.id}">Статистика</button>
           <button class="btn btn-sm btn-outline-secondary" data-action="toggle" data-id="${target.id}">${target.is_active ? "Pause" : "Start"}</button>
           <button class="btn btn-sm btn-outline-danger" data-action="delete" data-id="${target.id}">Удалить</button>
         </td>
