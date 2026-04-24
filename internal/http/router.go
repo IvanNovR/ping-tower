@@ -57,6 +57,7 @@ func NewRouter(logger *slog.Logger, apiHandlers *handlers.Handler, tokenManager 
 		protectedRoutes.GET("/users/:id", apiHandlers.GetUserByID)
 		protectedRoutes.POST("/user/telegram/link", apiHandlers.CreateTelegramLinkToken)
 		protectedRoutes.POST("/user/telegram/unlink", apiHandlers.UnlinkTelegramAccount)
+		protectedRoutes.POST("/user/password", apiHandlers.ChangeOwnPassword)
 
 		targetRoutes := protectedRoutes.Group("/targets")
 		{
@@ -66,6 +67,7 @@ func NewRouter(logger *slog.Logger, apiHandlers *handlers.Handler, tokenManager 
 			targetRoutes.PUT("/:id", apiHandlers.UpdateTarget)
 			targetRoutes.DELETE("/:id", apiHandlers.DeleteTarget)
 			targetRoutes.GET("/:id/stats", apiHandlers.GetTargetStats)
+			targetRoutes.GET("/:id/checks", apiHandlers.GetTargetChecks)
 		}
 
 		protectedRoutes.GET("/alerts", apiHandlers.ListAlerts)

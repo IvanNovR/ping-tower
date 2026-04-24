@@ -41,6 +41,8 @@ var (
 	ErrUserAccessDenied = errors.New("user access denied")
 	// ErrTelegramNotLinked means user has no Telegram binding to remove.
 	ErrTelegramNotLinked = errors.New("telegram not linked")
+	// ErrInvalidCurrentPassword means current password provided by user is invalid.
+	ErrInvalidCurrentPassword = errors.New("invalid current password")
 )
 
 const refreshTokenPrefix = "auth:refresh:"
@@ -132,6 +134,47 @@ func (service *UserService) UnlinkTelegram(context context.Context, userID strin
 			return ErrUserNotFound
 		}
 		return fmt.Errorf("unlink telegram binding: %w", unlinkErr)
+	}
+
+	return nil
+}
+
+// ChangeOwnPassword changes password for current authenticated user.
+func (service *UserService) ChangeOwnPassword(
+	context context.Context,
+	userID string,
+	currentPassword string,
+	newPassword string,
+) error {
+	if len(newPassword) < minPasswordLength {
+		return ErrWeakPassword
+	}
+
+	user, findErr := service.userRepository.FindByID(context, userID)
+	if findErr != nil {
+		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return ErrUserNotFound
+		}
+		return fmt.Errorf("find user for password change: %w", findErr)
+	}
+
+	compareErr := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(currentPassword))
+	if compareErr != nil {
+		return ErrInvalidCurrentPassword
+	}
+
+	hashedPasswordBytes, hashErr := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if hashErr != nil {
+		return fmt.Errorf("hash new password: %w", hashErr)
+	}
+
+	hashedPassword := string(hashedPasswordBytes)
+	updateErr := service.userRepository.UpdateAuthFields(context, userID, &hashedPassword, nil)
+	if updateErr != nil {
+		if errors.Is(updateErr, gorm.ErrRecordNotFound) {
+			return ErrUserNotFound
+		}
+		return fmt.Errorf("update password for current user: %w", updateErr)
 	}
 
 	return nil

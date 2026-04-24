@@ -41,6 +41,11 @@ type refreshRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
+type changePasswordRequest struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
 type adminUpdateUserRequest struct {
 	Password *string `json:"password"`
 	Role     *string `json:"role"`
@@ -184,6 +189,52 @@ func (handler *Handler) UserLogout(context *gin.Context) {
 		}
 
 		handler.logger.Error("auth logout failed", "error", logoutErr)
+		writeError(context, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	context.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
+// ChangeOwnPassword updates password for current authenticated user.
+func (handler *Handler) ChangeOwnPassword(context *gin.Context) {
+	userID, _, identityOK := extractIdentity(context)
+	if !identityOK {
+		writeError(context, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	var request changePasswordRequest
+	if bindErr := context.ShouldBindJSON(&request); bindErr != nil {
+		writeError(context, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	currentPassword := strings.TrimSpace(request.CurrentPassword)
+	newPassword := strings.TrimSpace(request.NewPassword)
+	if currentPassword == "" || newPassword == "" {
+		writeError(context, http.StatusBadRequest, "current_password and new_password are required")
+		return
+	}
+
+	changeErr := handler.userService.ChangeOwnPassword(context.Request.Context(), userID, currentPassword, newPassword)
+	if changeErr != nil {
+		if errors.Is(changeErr, service.ErrInvalidCurrentPassword) {
+			writeError(context, http.StatusBadRequest, "current password is invalid")
+			return
+		}
+
+		if errors.Is(changeErr, service.ErrWeakPassword) {
+			writeError(context, http.StatusBadRequest, "password must be at least 8 characters")
+			return
+		}
+
+		if errors.Is(changeErr, service.ErrUserNotFound) {
+			writeError(context, http.StatusNotFound, "user not found")
+			return
+		}
+
+		handler.logger.Error("change own password failed", "error", changeErr, "user_id", userID)
 		writeError(context, http.StatusInternalServerError, "internal server error")
 		return
 	}

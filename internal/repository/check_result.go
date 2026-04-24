@@ -44,3 +44,25 @@ func (repository *CheckResultRepository) ListLatestByTarget(context context.Cont
 
 	return checkResults, nil
 }
+
+// ListByTarget returns check results for target ordered by checked_at desc with pagination.
+func (repository *CheckResultRepository) ListByTarget(
+	context context.Context,
+	targetID string,
+	limit int,
+	offset int,
+) ([]models.CheckResult, error) {
+	var checkResults []models.CheckResult
+	queryErr := repository.database.WithContext(context).
+		Model(&models.CheckResult{}).
+		Where("target_id = ?", targetID).
+		Order("checked_at DESC").
+		Limit(limit).
+		Offset(offset).
+		Find(&checkResults).Error
+	if queryErr != nil {
+		return nil, fmt.Errorf("list check results by target: %w", queryErr)
+	}
+
+	return checkResults, nil
+}

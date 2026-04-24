@@ -34,6 +34,8 @@ const (
 	defaultHTTPMethod      = "GET"
 	defaultTargetListLimit = 20
 	maximumTargetListLimit = 100
+	defaultCheckListLimit  = 100
+	maximumCheckListLimit  = 500
 )
 
 var allowedHTTPMethods = map[string]struct{}{
@@ -82,12 +84,16 @@ type Stats struct {
 
 // TargetService provides target use-cases.
 type TargetService struct {
-	targetRepository *repository.TargetRepository
+	targetRepository      *repository.TargetRepository
+	checkResultRepository *repository.CheckResultRepository
 }
 
 // NewTargetService creates target service.
 func NewTargetService(database *gorm.DB) *TargetService {
-	return &TargetService{targetRepository: repository.NewTargetRepository(database)}
+	return &TargetService{
+		targetRepository:      repository.NewTargetRepository(database),
+		checkResultRepository: repository.NewCheckResultRepository(database),
+	}
 }
 
 // Create creates a monitoring target owned by the provided user.
@@ -197,6 +203,48 @@ func (service *TargetService) GetStats(context context.Context, userID string, r
 		AvgResponseMS: statsRow.AvgResponseMS,
 		Errors:        statsRow.Errors,
 	}, nil
+}
+
+// ListChecks returns raw check history for target with access validation.
+func (service *TargetService) ListChecks(
+	context context.Context,
+	userID string,
+	role string,
+	targetID string,
+	limit int,
+	offset int,
+) ([]models.CheckResult, error) {
+	target, findErr := service.targetRepository.FindByID(context, targetID)
+	if findErr != nil {
+		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return nil, ErrTargetNotFound
+		}
+		return nil, fmt.Errorf("find target for checks: %w", findErr)
+	}
+
+	if role != models.UserRoleAdmin && target.OwnerID != userID {
+		return nil, ErrTargetAccessDenied
+	}
+
+	effectiveLimit := limit
+	if effectiveLimit <= 0 {
+		effectiveLimit = defaultCheckListLimit
+	}
+	if effectiveLimit > maximumCheckListLimit {
+		effectiveLimit = maximumCheckListLimit
+	}
+
+	effectiveOffset := offset
+	if effectiveOffset < 0 {
+		effectiveOffset = 0
+	}
+
+	checkResults, listErr := service.checkResultRepository.ListByTarget(context, targetID, effectiveLimit, effectiveOffset)
+	if listErr != nil {
+		return nil, fmt.Errorf("list checks by target: %w", listErr)
+	}
+
+	return checkResults, nil
 }
 
 // Update edits target fields for owner/admin.

@@ -196,6 +196,46 @@ func (handler *Handler) GetTargetStats(context *gin.Context) {
 	context.JSON(http.StatusOK, stats)
 }
 
+// GetTargetChecks returns recent check history for a target.
+func (handler *Handler) GetTargetChecks(context *gin.Context) {
+	userID, role, identityOK := extractIdentity(context)
+	if !identityOK {
+		writeError(context, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	targetID := strings.TrimSpace(context.Param("id"))
+	if targetID == "" {
+		writeError(context, http.StatusBadRequest, "target id is required")
+		return
+	}
+
+	limit, offset, parseOK := parsePagination(context)
+	if !parseOK {
+		writeError(context, http.StatusBadRequest, "invalid pagination params")
+		return
+	}
+
+	checkResults, listErr := handler.targetService.ListChecks(context.Request.Context(), userID, role, targetID, limit, offset)
+	if listErr != nil {
+		if errors.Is(listErr, service.ErrTargetNotFound) {
+			writeError(context, http.StatusNotFound, "target not found")
+			return
+		}
+
+		if errors.Is(listErr, service.ErrTargetAccessDenied) {
+			writeError(context, http.StatusForbidden, "forbidden")
+			return
+		}
+
+		handler.logger.Error("get target checks failed", "error", listErr, "user_id", userID, "target_id", targetID)
+		writeError(context, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	context.JSON(http.StatusOK, checkResults)
+}
+
 // UpdateTarget handles target editing.
 func (handler *Handler) UpdateTarget(context *gin.Context) {
 	userID, role, identityOK := extractIdentity(context)

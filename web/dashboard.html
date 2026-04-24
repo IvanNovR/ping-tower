@@ -37,6 +37,7 @@
           </div>
         </div>
       </div>
+      <a href="/login" class="btn btn-outline-light btn-sm">Авторизация</a>
       <button id="logoutButton" class="btn btn-outline-danger btn-sm" type="button">Выйти</button>
     </div>
   </div>
@@ -58,122 +59,196 @@
     </div>
   </div>
 
-  <div class="card shadow-sm border-secondary mb-3">
-    <div class="card-body">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="h5 mb-0">Telegram</h2>
-        <div class="d-flex gap-2">
-          <button id="telegramLinkButton" class="btn btn-sm btn-outline-primary" type="button" hidden>Привязать</button>
-          <button id="telegramUnlinkButton" class="btn btn-sm btn-outline-warning" type="button" hidden>Отвязать</button>
-        </div>
-      </div>
-      <div id="telegramStatusLabel" class="text-secondary small">Статус неизвестен.</div>
-    </div>
-  </div>
+  <ul class="nav nav-tabs mb-3" id="dashboardTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="overview-tab" data-bs-toggle="tab" data-bs-target="#overview-pane" type="button" role="tab">Обзор</button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="targets-tab" data-bs-toggle="tab" data-bs-target="#targets-pane" type="button" role="tab">Цели проверки</button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="account-tab" data-bs-toggle="tab" data-bs-target="#account-pane" type="button" role="tab">Аккаунт</button>
+    </li>
+  </ul>
 
-  <div class="card shadow-sm border-secondary mb-3">
-    <div class="card-body">
-      <h2 class="h5">Мои цели</h2>
-      <form id="createTargetForm" class="row g-2 mb-3">
-        <div class="col-12 col-md-3">
-          <input id="targetName" class="form-control bg-dark text-light border-secondary" type="text" placeholder="Название" required>
-        </div>
-        <div class="col-12 col-md-4">
-          <input id="targetURL" class="form-control bg-dark text-light border-secondary" type="url" placeholder="https://example.com" required>
-        </div>
-        <div class="col-6 col-md-2">
-          <input id="targetInterval" class="form-control bg-dark text-light border-secondary" type="number" min="10" value="60" required>
-        </div>
-        <div class="col-6 col-md-2">
-          <input id="targetTimeout" class="form-control bg-dark text-light border-secondary" type="number" min="1" value="5" required>
-        </div>
-        <div class="col-12 col-md-1 d-grid">
-          <button class="btn btn-success" type="submit">+</button>
-        </div>
-      </form>
-
-      <div class="table-responsive">
-        <table class="table table-dark table-sm align-middle">
-          <thead>
-          <tr>
-            <th>Название</th>
-            <th>URL</th>
-            <th>Метод</th>
-            <th>Интервал</th>
-            <th>Таймаут</th>
-            <th>Статус</th>
-            <th></th>
-          </tr>
-          </thead>
-          <tbody id="targetsTableBody"></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <div class="card shadow-sm border-secondary mb-3">
-    <div class="card-body">
-      <h2 class="h5">Статистика по выбранной цели</h2>
-      <div id="statsBlock" class="text-secondary">Выберите «Статистика» у нужной цели.</div>
-    </div>
-  </div>
-
-  <div id="adminPanel" hidden>
-    <div class="card shadow-sm border-secondary mb-3">
-      <div class="card-body">
-        <h2 class="h5">Админ: пользователи</h2>
-        <form id="adminUpdateUserForm" class="row g-2 mb-3">
-          <div class="col-12 col-md-4">
-            <input id="adminUserID" class="form-control bg-dark text-light border-secondary" type="text" placeholder="User ID" required>
+  <div class="tab-content" id="dashboardTabsContent">
+    <div class="tab-pane fade show active" id="overview-pane" role="tabpanel" aria-labelledby="overview-tab">
+      <div class="card shadow-sm border-secondary mb-3">
+        <div class="card-body">
+          <div class="row g-2 align-items-end mb-3">
+            <div class="col-12 col-lg-5">
+              <label for="overviewTargetSelect" class="form-label small text-secondary mb-1">Цель</label>
+              <select id="overviewTargetSelect" class="form-select bg-dark text-light border-secondary"></select>
+            </div>
+            <div class="col-6 col-lg-3">
+              <label for="overviewPeriodSelect" class="form-label small text-secondary mb-1">Период</label>
+              <select id="overviewPeriodSelect" class="form-select bg-dark text-light border-secondary">
+                <option value="1h">1 час</option>
+                <option value="6h">6 часов</option>
+                <option value="24h" selected>24 часа</option>
+                <option value="72h">72 часа</option>
+              </select>
+            </div>
+            <div class="col-6 col-lg-3">
+              <label for="overviewGroupSelect" class="form-label small text-secondary mb-1">Группировка</label>
+              <select id="overviewGroupSelect" class="form-select bg-dark text-light border-secondary">
+                <option value="1m">1 мин</option>
+                <option value="5m" selected>5 мин</option>
+                <option value="15m">15 мин</option>
+                <option value="60m">60 мин</option>
+              </select>
+            </div>
+            <div class="col-12 col-lg-1 d-grid">
+              <button id="refreshOverviewButton" class="btn btn-outline-info" type="button">OK</button>
+            </div>
           </div>
-          <div class="col-12 col-md-3">
-            <select id="adminUserRole" class="form-select bg-dark text-light border-secondary">
-              <option value="">Роль (не менять)</option>
-              <option value="user">user</option>
-              <option value="admin">admin</option>
-            </select>
-          </div>
-          <div class="col-12 col-md-4">
-            <input id="adminUserPassword" class="form-control bg-dark text-light border-secondary" type="password" minlength="8" placeholder="Новый пароль (опционально)">
-          </div>
-          <div class="col-12 col-md-1 d-grid">
-            <button class="btn btn-warning" type="submit">OK</button>
-          </div>
-        </form>
 
-        <div class="table-responsive">
-          <table class="table table-dark table-sm align-middle">
-            <thead>
-            <tr>
-              <th>ID</th>
-              <th>Email</th>
-              <th>Role</th>
-              <th>Telegram</th>
-              <th>Created</th>
-            </tr>
-            </thead>
-            <tbody id="usersTableBody"></tbody>
-          </table>
+          <div id="overviewSummary" class="small text-secondary mb-2">Выберите цель для отображения статистики.</div>
+          <div style="height: 360px;">
+            <canvas id="availabilityChart"></canvas>
+          </div>
         </div>
       </div>
     </div>
 
-    <div class="card shadow-sm border-secondary mb-3">
-      <div class="card-body">
-        <h2 class="h5">Админ: все цели</h2>
-        <div class="table-responsive">
-          <table class="table table-dark table-sm align-middle">
-            <thead>
-            <tr>
-              <th>ID</th>
-              <th>Owner ID</th>
-              <th>Название</th>
-              <th>URL</th>
-              <th>Активна</th>
-            </tr>
-            </thead>
-            <tbody id="allTargetsTableBody"></tbody>
-          </table>
+    <div class="tab-pane fade" id="targets-pane" role="tabpanel" aria-labelledby="targets-tab">
+      <div class="card shadow-sm border-secondary mb-3">
+        <div class="card-body">
+          <h2 class="h5">Мои цели</h2>
+          <form id="createTargetForm" class="row g-2 mb-3">
+            <div class="col-12 col-md-3">
+              <input id="targetName" class="form-control bg-dark text-light border-secondary" type="text" placeholder="Название" required>
+            </div>
+            <div class="col-12 col-md-4">
+              <input id="targetURL" class="form-control bg-dark text-light border-secondary" type="url" placeholder="https://example.com" required>
+            </div>
+            <div class="col-6 col-md-2">
+              <input id="targetInterval" class="form-control bg-dark text-light border-secondary" type="number" min="10" value="60" required>
+            </div>
+            <div class="col-6 col-md-2">
+              <input id="targetTimeout" class="form-control bg-dark text-light border-secondary" type="number" min="1" value="5" required>
+            </div>
+            <div class="col-12 col-md-1 d-grid">
+              <button class="btn btn-success" type="submit">+</button>
+            </div>
+          </form>
+
+          <div class="table-responsive">
+            <table class="table table-dark table-sm align-middle">
+              <thead>
+              <tr>
+                <th>Название</th>
+                <th>URL</th>
+                <th>Метод</th>
+                <th>Интервал</th>
+                <th>Таймаут</th>
+                <th>Статус</th>
+                <th></th>
+              </tr>
+              </thead>
+              <tbody id="targetsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-secondary mb-3">
+        <div class="card-body">
+          <h2 class="h5">Агрегированная статистика по выбранной цели</h2>
+          <div id="statsBlock" class="text-secondary">Выберите «Статистика» у нужной цели.</div>
+        </div>
+      </div>
+
+      <div id="adminPanel" hidden>
+        <div class="card shadow-sm border-secondary mb-3">
+          <div class="card-body">
+            <h2 class="h5">Админ: пользователи</h2>
+            <form id="adminUpdateUserForm" class="row g-2 mb-3">
+              <div class="col-12 col-md-4">
+                <input id="adminUserID" class="form-control bg-dark text-light border-secondary" type="text" placeholder="User ID" required>
+              </div>
+              <div class="col-12 col-md-3">
+                <select id="adminUserRole" class="form-select bg-dark text-light border-secondary">
+                  <option value="">Роль (не менять)</option>
+                  <option value="user">user</option>
+                  <option value="admin">admin</option>
+                </select>
+              </div>
+              <div class="col-12 col-md-4">
+                <input id="adminUserPassword" class="form-control bg-dark text-light border-secondary" type="password" minlength="8" placeholder="Новый пароль (опционально)">
+              </div>
+              <div class="col-12 col-md-1 d-grid">
+                <button class="btn btn-warning" type="submit">OK</button>
+              </div>
+            </form>
+
+            <div class="table-responsive">
+              <table class="table table-dark table-sm align-middle">
+                <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Telegram</th>
+                  <th>Created</th>
+                </tr>
+                </thead>
+                <tbody id="usersTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm border-secondary mb-3">
+          <div class="card-body">
+            <h2 class="h5">Админ: все цели</h2>
+            <div class="table-responsive">
+              <table class="table table-dark table-sm align-middle">
+                <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Owner ID</th>
+                  <th>Название</th>
+                  <th>URL</th>
+                  <th>Активна</th>
+                </tr>
+                </thead>
+                <tbody id="allTargetsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-pane fade" id="account-pane" role="tabpanel" aria-labelledby="account-tab">
+      <div class="card shadow-sm border-secondary mb-3">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h2 class="h5 mb-0">Telegram</h2>
+            <div class="d-flex gap-2">
+              <button id="telegramLinkButton" class="btn btn-sm btn-outline-primary" type="button" hidden>Привязать</button>
+              <button id="telegramUnlinkButton" class="btn btn-sm btn-outline-warning" type="button" hidden>Отвязать</button>
+            </div>
+          </div>
+          <div id="telegramStatusLabel" class="text-secondary small">Статус неизвестен.</div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-secondary mb-3">
+        <div class="card-body">
+          <h2 class="h5">Смена пароля</h2>
+          <form id="changePasswordForm" class="row g-2">
+            <div class="col-12 col-lg-4">
+              <input id="currentPasswordInput" class="form-control bg-dark text-light border-secondary" type="password" placeholder="Текущий пароль" required>
+            </div>
+            <div class="col-12 col-lg-4">
+              <input id="newPasswordInput" class="form-control bg-dark text-light border-secondary" type="password" minlength="8" placeholder="Новый пароль" required>
+            </div>
+            <div class="col-12 col-lg-4 d-grid">
+              <button class="btn btn-outline-info" type="submit">Обновить пароль</button>
+            </div>
+          </form>
         </div>
       </div>
     </div>
@@ -217,6 +292,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/js/bootstrap.bundle.min.js" integrity="sha384-ndDqU0Gzau9qJ1lfW4pNLlhNTkCfHzAVBReH9diLvGRem5+R9g2FzA8ZGN954O5Q" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.min.js"></script>
 <script>
   const apiBasePath = "/api/v1";
   const accessTokenStorageKey = "pt_access_token";
@@ -235,11 +311,17 @@
   const telegramDeepLinkAnchor = document.getElementById("telegramDeepLinkAnchor");
   const alertsBadge = document.getElementById("alertsBadge");
   const alertsDropdownBody = document.getElementById("alertsDropdownBody");
+  const overviewTargetSelect = document.getElementById("overviewTargetSelect");
+  const overviewPeriodSelect = document.getElementById("overviewPeriodSelect");
+  const overviewGroupSelect = document.getElementById("overviewGroupSelect");
+  const overviewSummary = document.getElementById("overviewSummary");
 
   const telegramLinkModal = new bootstrap.Modal(document.getElementById("telegramLinkModal"));
   const telegramUnlinkModal = new bootstrap.Modal(document.getElementById("telegramUnlinkModal"));
 
   let currentSession = null;
+  let cachedTargets = [];
+  let availabilityChart = null;
 
   function showError(message) {
     errorBanner.textContent = message;
@@ -369,7 +451,7 @@
     return responseBody;
   }
 
-  function formatAlertTime(rawTime) {
+  function formatTimeForUI(rawTime) {
     if (!rawTime) {
       return "--:-- --.--.--";
     }
@@ -462,7 +544,7 @@
       const resolved = alert.status === "resolved";
       const targetName = targetLookup.get(alert.target_id) || extractTargetNameFromMessage(alert.message);
       const alertError = extractAlertError(alert);
-      const alertTime = formatAlertTime(resolved ? alert.resolved_at : alert.fired_at);
+      const alertTime = formatTimeForUI(resolved ? alert.resolved_at : alert.fired_at);
       const statusBadgeClass = resolved ? "text-bg-success" : "text-bg-danger";
       const statusLabel = resolved ? "resolved" : "firing";
 
@@ -529,6 +611,225 @@
     telegramLinkButton.hidden = false;
   }
 
+  function updateOverviewTargetSelect(targets) {
+    const previouslySelectedTargetID = overviewTargetSelect.value;
+    overviewTargetSelect.innerHTML = "";
+
+    if (!Array.isArray(targets) || targets.length === 0) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "Нет доступных целей";
+      overviewTargetSelect.appendChild(option);
+      return;
+    }
+
+    for (const target of targets) {
+      const option = document.createElement("option");
+      option.value = target.id;
+      option.textContent = `${target.name} (${target.url})`;
+      overviewTargetSelect.appendChild(option);
+    }
+
+    if (previouslySelectedTargetID && targets.some((target) => target.id === previouslySelectedTargetID)) {
+      overviewTargetSelect.value = previouslySelectedTargetID;
+    }
+  }
+
+  function periodToMilliseconds(periodValue) {
+    const mapping = {
+      "1h": 1 * 60 * 60 * 1000,
+      "6h": 6 * 60 * 60 * 1000,
+      "24h": 24 * 60 * 60 * 1000,
+      "72h": 72 * 60 * 60 * 1000
+    };
+    return mapping[periodValue] || mapping["24h"];
+  }
+
+  function groupToMilliseconds(groupValue) {
+    const mapping = {
+      "1m": 1 * 60 * 1000,
+      "5m": 5 * 60 * 1000,
+      "15m": 15 * 60 * 1000,
+      "60m": 60 * 60 * 1000
+    };
+    return mapping[groupValue] || mapping["5m"];
+  }
+
+  function buildGroupedSeries(checkResults, periodMilliseconds, groupMilliseconds) {
+    const nowMilliseconds = Date.now();
+    const thresholdMilliseconds = nowMilliseconds - periodMilliseconds;
+    const bucketMap = new Map();
+
+    for (const checkResult of checkResults) {
+      const checkedAtDate = new Date(checkResult.checked_at);
+      const checkedAtMilliseconds = checkedAtDate.getTime();
+      if (Number.isNaN(checkedAtMilliseconds) || checkedAtMilliseconds < thresholdMilliseconds) {
+        continue;
+      }
+
+      const bucketStartMilliseconds = Math.floor(checkedAtMilliseconds / groupMilliseconds) * groupMilliseconds;
+      if (!bucketMap.has(bucketStartMilliseconds)) {
+        bucketMap.set(bucketStartMilliseconds, {
+          bucketStartMilliseconds,
+          total: 0,
+          successCount: 0,
+          totalResponseTime: 0,
+          lastStatusCode: 0,
+          lastError: ""
+        });
+      }
+
+      const bucket = bucketMap.get(bucketStartMilliseconds);
+      bucket.total += 1;
+      if (checkResult.success) {
+        bucket.successCount += 1;
+      }
+      bucket.totalResponseTime += Number(checkResult.response_time_ms || 0);
+      bucket.lastStatusCode = Number(checkResult.status_code || 0);
+      bucket.lastError = String(checkResult.error_msg || "");
+    }
+
+    const sortedBuckets = Array.from(bucketMap.values()).sort((left, right) => left.bucketStartMilliseconds - right.bucketStartMilliseconds);
+    return sortedBuckets.map((bucket) => {
+      const availabilityPercent = bucket.total > 0 ? (bucket.successCount * 100) / bucket.total : 0;
+      const averageResponseMilliseconds = bucket.total > 0 ? bucket.totalResponseTime / bucket.total : 0;
+      return {
+        x: bucket.bucketStartMilliseconds,
+        y: Number(availabilityPercent.toFixed(2)),
+        total: bucket.total,
+        successCount: bucket.successCount,
+        averageResponseMilliseconds: Number(averageResponseMilliseconds.toFixed(2)),
+        lastStatusCode: bucket.lastStatusCode,
+        lastError: bucket.lastError
+      };
+    });
+  }
+
+  function availabilityPointColor(availabilityPercent) {
+    if (availabilityPercent >= 99) {
+      return "#28a745";
+    }
+    if (availabilityPercent >= 80) {
+      return "#ffc107";
+    }
+    return "#dc3545";
+  }
+
+  function renderAvailabilityChart(seriesPoints) {
+    const canvasContext = document.getElementById("availabilityChart").getContext("2d");
+
+    const chartDataSet = {
+      label: "Доступность, %",
+      data: seriesPoints,
+      parsing: false,
+      showLine: true,
+      borderColor: "#6ea8fe",
+      borderWidth: 2,
+      tension: 0.25,
+      pointRadius: 5,
+      pointHoverRadius: 7,
+      pointBackgroundColor: seriesPoints.map((point) => availabilityPointColor(point.y)),
+      pointBorderColor: "#111",
+      pointBorderWidth: 1
+    };
+
+    if (availabilityChart) {
+      availabilityChart.data.datasets = [chartDataSet];
+      availabilityChart.update();
+      return;
+    }
+
+    availabilityChart = new Chart(canvasContext, {
+      type: "line",
+      data: {datasets: [chartDataSet]},
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: {
+            type: "linear",
+            ticks: {
+              callback(value) {
+                const date = new Date(value);
+                const hour = String(date.getHours()).padStart(2, "0");
+                const minute = String(date.getMinutes()).padStart(2, "0");
+                return `${hour}:${minute}`;
+              },
+              color: "#adb5bd"
+            },
+            grid: {color: "rgba(173,181,189,0.2)"}
+          },
+          y: {
+            min: 0,
+            max: 100,
+            ticks: {
+              callback(value) {
+                return `${value}%`;
+              },
+              color: "#adb5bd"
+            },
+            grid: {color: "rgba(173,181,189,0.2)"}
+          }
+        },
+        plugins: {
+          legend: {labels: {color: "#ced4da"}},
+          tooltip: {
+            callbacks: {
+              title(context) {
+                if (!context.length) {
+                  return "";
+                }
+                return `Время: ${formatTimeForUI(new Date(context[0].parsed.x).toISOString())}`;
+              },
+              label(context) {
+                const rawPoint = context.raw;
+                return `Доступность: ${rawPoint.y}%`;
+              },
+              afterLabel(context) {
+                const rawPoint = context.raw;
+                const lastErrorText = rawPoint.lastError ? rawPoint.lastError : "нет";
+                return [
+                  `Проверок: ${rawPoint.total}`,
+                  `Успешных: ${rawPoint.successCount}`,
+                  `Средний ответ: ${rawPoint.averageResponseMilliseconds} ms`,
+                  `Последний status: ${rawPoint.lastStatusCode || "-"}`,
+                  `Ошибка: ${lastErrorText}`
+                ];
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  async function loadOverviewChart() {
+    const selectedTargetID = overviewTargetSelect.value;
+    if (!selectedTargetID) {
+      overviewSummary.textContent = "Нет доступных целей для графика.";
+      renderAvailabilityChart([]);
+      return;
+    }
+
+    const checks = await apiRequest(`/targets/${selectedTargetID}/checks?limit=500`);
+    const periodMilliseconds = periodToMilliseconds(overviewPeriodSelect.value);
+    const groupMilliseconds = groupToMilliseconds(overviewGroupSelect.value);
+    const groupedSeries = buildGroupedSeries(checks, periodMilliseconds, groupMilliseconds);
+
+    const target = cachedTargets.find((candidateTarget) => candidateTarget.id === selectedTargetID);
+    const targetName = target ? target.name : selectedTargetID;
+
+    if (groupedSeries.length === 0) {
+      overviewSummary.textContent = `Нет данных за выбранный период для цели ${targetName}.`;
+      renderAvailabilityChart([]);
+      return;
+    }
+
+    const averageAvailability = groupedSeries.reduce((sum, point) => sum + point.y, 0) / groupedSeries.length;
+    overviewSummary.textContent = `Цель: ${targetName}. Точек: ${groupedSeries.length}. Средняя доступность: ${averageAvailability.toFixed(2)}%.`;
+    renderAvailabilityChart(groupedSeries);
+  }
+
   async function loadUserProfile() {
     const profile = await apiRequest(`/users/${currentSession.userID}`);
     currentSession.email = profile.email;
@@ -540,8 +841,10 @@
   }
 
   async function loadDashboardData() {
-    const targets = await apiRequest("/targets?limit=50");
+    const targets = await apiRequest("/targets?limit=200");
+    cachedTargets = targets;
     renderTargets(targets);
+    updateOverviewTargetSelect(targets);
 
     const targetLookup = new Map();
     for (const target of targets) {
@@ -554,7 +857,7 @@
       const users = await apiRequest("/admin/users?limit=50");
       renderUsers(users);
 
-      const allTargets = await apiRequest("/admin/targets?limit=50");
+      const allTargets = await apiRequest("/admin/targets?limit=200");
       renderAllTargets(allTargets);
       for (const target of allTargets) {
         targetLookup.set(target.id, target.name);
@@ -562,6 +865,7 @@
     }
 
     renderNotifications(alerts, targetLookup);
+    await loadOverviewChart();
   }
 
   async function initializeDashboard() {
@@ -596,8 +900,46 @@
 
   document.getElementById("refreshNotificationsButton").addEventListener("click", async () => {
     try {
-      await loadDashboardData();
+      const alerts = await apiRequest("/alerts?limit=50");
+      const targetLookup = new Map();
+      for (const target of cachedTargets) {
+        targetLookup.set(target.id, target.name);
+      }
+      renderNotifications(alerts, targetLookup);
       showSuccess("Уведомления обновлены");
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  document.getElementById("refreshOverviewButton").addEventListener("click", async () => {
+    try {
+      await loadOverviewChart();
+      showSuccess("График обновлен");
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  overviewTargetSelect.addEventListener("change", async () => {
+    try {
+      await loadOverviewChart();
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  overviewPeriodSelect.addEventListener("change", async () => {
+    try {
+      await loadOverviewChart();
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  overviewGroupSelect.addEventListener("change", async () => {
+    try {
+      await loadOverviewChart();
     } catch (error) {
       showError(error.message);
     }
@@ -632,6 +974,28 @@
       telegramUnlinkModal.hide();
       await loadUserProfile();
       showSuccess("Telegram аккаунт отвязан");
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  document.getElementById("changePasswordForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const currentPassword = document.getElementById("currentPasswordInput").value;
+    const newPassword = document.getElementById("newPasswordInput").value;
+
+    try {
+      await apiRequest("/user/password", {
+        method: "POST",
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword
+        })
+      });
+
+      event.target.reset();
+      showSuccess("Пароль обновлен");
     } catch (error) {
       showError(error.message);
     }
