@@ -202,12 +202,66 @@ func (runner *Runner) consumeOutbox(ctx context.Context) error {
 			continue
 		}
 
-		if strings.TrimSpace(outboxMessage.Message) == "" || outboxMessage.ChatID == 0 {
+		if outboxMessage.ChatID == 0 {
 			continue
 		}
 
-		runner.reply(outboxMessage.ChatID, outboxMessage.Message)
+		formattedMessage := formatOutboxMessage(*outboxMessage)
+		if strings.TrimSpace(formattedMessage) == "" {
+			continue
+		}
+
+		runner.reply(outboxMessage.ChatID, formattedMessage)
 	}
+}
+
+func formatOutboxMessage(outboxMessage telegram.OutboxMessage) string {
+	if strings.TrimSpace(outboxMessage.Event) == "" {
+		return strings.TrimSpace(outboxMessage.Message)
+	}
+
+	formattedTime := formatNotificationTime(outboxMessage.CheckedAt)
+
+	switch outboxMessage.Event {
+	case "alert_firing":
+		return fmt.Sprintf(
+			"ALERT: target is down\nName: %s\nURL: %s\nError: %s\nFailures: %d\nTime: %s",
+			safeNotificationValue(outboxMessage.TargetName, outboxMessage.TargetID),
+			safeNotificationValue(outboxMessage.TargetURL, "-"),
+			safeNotificationValue(outboxMessage.Error, "unknown"),
+			outboxMessage.Failures,
+			formattedTime,
+		)
+	case "alert_resolved":
+		return fmt.Sprintf(
+			"RESOLVED: target recovered\nName: %s\nURL: %s\nStatus: %d\nResponse: %dms\nTime: %s",
+			safeNotificationValue(outboxMessage.TargetName, outboxMessage.TargetID),
+			safeNotificationValue(outboxMessage.TargetURL, "-"),
+			outboxMessage.StatusCode,
+			outboxMessage.ResponseTimeMS,
+			formattedTime,
+		)
+	default:
+		return strings.TrimSpace(outboxMessage.Message)
+	}
+}
+
+func formatNotificationTime(rawTime string) string {
+	parsedTime, parseErr := time.Parse(time.RFC3339, strings.TrimSpace(rawTime))
+	if parseErr != nil {
+		return "unknown"
+	}
+
+	return parsedTime.Local().Format("15:04 02.01.06")
+}
+
+func safeNotificationValue(value string, fallback string) string {
+	trimmedValue := strings.TrimSpace(value)
+	if trimmedValue == "" {
+		return fallback
+	}
+
+	return trimmedValue
 }
 
 func (runner *Runner) reply(chatID int64, text string) {

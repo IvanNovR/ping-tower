@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"ping-tower/internal/models"
+	"ping-tower/internal/telegram"
 )
 
 const (
@@ -45,7 +46,7 @@ type UserReader interface {
 
 // NotificationPublisher pushes alert notifications to telegram outbox.
 type NotificationPublisher interface {
-	Publish(context.Context, int64, string) error
+	Publish(context.Context, telegram.OutboxMessage) error
 }
 
 // Engine evaluates checks and opens/resolves incidents.
@@ -183,9 +184,10 @@ func (engine *Engine) openFiringAlert(
 	latestCheckResult models.CheckResult,
 	consecutiveFailureCount int,
 ) error {
-	notificationMessage := buildFiringMessage(target, latestCheckResult, consecutiveFailureCount)
+	notificationPayload := buildFiringNotificationPayload(target, latestCheckResult, consecutiveFailureCount)
+	alertMessage := buildFiringAlertMessage(target, latestCheckResult)
 	telegramMessageID := int64(0)
-	engine.publishNotification(ctx, target.ID, ownerUser, models.AlertStatusFiring, notificationMessage)
+	engine.publishNotification(ctx, target.ID, ownerUser, models.AlertStatusFiring, notificationPayload)
 
 	alertID, alertIDErr := generateAlertID()
 	if alertIDErr != nil {
@@ -197,7 +199,7 @@ func (engine *Engine) openFiringAlert(
 		ID:            alertID,
 		TargetID:      target.ID,
 		Status:        models.AlertStatusFiring,
-		Message:       notificationMessage,
+		Message:       alertMessage,
 		TelegramMsgID: telegramMessageID,
 		FiredAt:       now,
 		ResolvedAt:    nil,
@@ -218,14 +220,15 @@ func (engine *Engine) resolveFiringAlert(
 	firingAlert models.Alert,
 	latestCheckResult models.CheckResult,
 ) error {
-	resolvedMessage := buildResolvedMessage(target, latestCheckResult)
+	notificationPayload := buildResolvedNotificationPayload(target, latestCheckResult)
+	resolvedMessage := buildResolvedAlertMessage(target, latestCheckResult)
 	resolvedAt := time.Now().UTC()
 
 	if resolveErr := engine.alertRepository.Resolve(ctx, firingAlert.ID, resolvedMessage, resolvedAt); resolveErr != nil {
 		return fmt.Errorf("resolve firing alert: %w", resolveErr)
 	}
 
-	engine.publishNotification(ctx, target.ID, ownerUser, models.AlertStatusResolved, resolvedMessage)
+	engine.publishNotification(ctx, target.ID, ownerUser, models.AlertStatusResolved, notificationPayload)
 
 	engine.logger.Info("alert resolved", "target_id", target.ID, "alert_id", firingAlert.ID)
 	return nil
@@ -236,7 +239,7 @@ func (engine *Engine) publishNotification(
 	targetID string,
 	ownerUser *models.User,
 	status string,
-	message string,
+	notificationPayload telegram.OutboxMessage,
 ) {
 	if engine.notificationPub == nil || ownerUser == nil || ownerUser.TelegramChatID == nil {
 		return
@@ -246,7 +249,8 @@ func (engine *Engine) publishNotification(
 		return
 	}
 
-	if publishErr := engine.notificationPub.Publish(ctx, *ownerUser.TelegramChatID, message); publishErr != nil {
+	notificationPayload.ChatID = *ownerUser.TelegramChatID
+	if publishErr := engine.notificationPub.Publish(ctx, notificationPayload); publishErr != nil {
 		engine.logger.Error("failed to publish telegram notification", "target_id", targetID, "status", status, "error", publishErr)
 	}
 }
@@ -274,31 +278,55 @@ func countConsecutiveFailures(checkResults []models.CheckResult) int {
 	return consecutiveFailureCount
 }
 
-func buildFiringMessage(target models.Target, latestCheckResult models.CheckResult, consecutiveFailureCount int) string {
+func buildFiringAlertMessage(target models.Target, latestCheckResult models.CheckResult) string {
 	errorPart := strings.TrimSpace(latestCheckResult.ErrorMsg)
 	if errorPart == "" {
 		errorPart = fmt.Sprintf("status=%d", latestCheckResult.StatusCode)
 	}
 
+	return fmt.Sprintf("Target %s is down: %s", target.Name, errorPart)
+}
+
+func buildResolvedAlertMessage(target models.Target, latestCheckResult models.CheckResult) string {
 	return fmt.Sprintf(
-		"ALERT firing\nname=%s\nurl=%s\nfailures=%d\nerror=%s\nchecked_at=%s",
+		"Target %s recovered: status=%d, response=%dms",
 		target.Name,
-		target.URL,
-		consecutiveFailureCount,
-		errorPart,
-		latestCheckResult.CheckedAt.UTC().Format(time.RFC3339),
+		latestCheckResult.StatusCode,
+		latestCheckResult.ResponseTimeMS,
 	)
 }
 
-func buildResolvedMessage(target models.Target, latestCheckResult models.CheckResult) string {
-	return fmt.Sprintf(
-		"ALERT resolved\nname=%s\nurl=%s\nstatus=%d\nresponse_ms=%d\nchecked_at=%s",
-		target.Name,
-		target.URL,
-		latestCheckResult.StatusCode,
-		latestCheckResult.ResponseTimeMS,
-		latestCheckResult.CheckedAt.UTC().Format(time.RFC3339),
-	)
+func buildFiringNotificationPayload(
+	target models.Target,
+	latestCheckResult models.CheckResult,
+	consecutiveFailureCount int,
+) telegram.OutboxMessage {
+	errorPart := strings.TrimSpace(latestCheckResult.ErrorMsg)
+	if errorPart == "" {
+		errorPart = fmt.Sprintf("status=%d", latestCheckResult.StatusCode)
+	}
+
+	return telegram.OutboxMessage{
+		Event:      "alert_firing",
+		TargetID:   target.ID,
+		TargetName: target.Name,
+		TargetURL:  target.URL,
+		Error:      errorPart,
+		Failures:   consecutiveFailureCount,
+		CheckedAt:  latestCheckResult.CheckedAt.UTC().Format(time.RFC3339),
+	}
+}
+
+func buildResolvedNotificationPayload(target models.Target, latestCheckResult models.CheckResult) telegram.OutboxMessage {
+	return telegram.OutboxMessage{
+		Event:          "alert_resolved",
+		TargetID:       target.ID,
+		TargetName:     target.Name,
+		TargetURL:      target.URL,
+		StatusCode:     latestCheckResult.StatusCode,
+		ResponseTimeMS: latestCheckResult.ResponseTimeMS,
+		CheckedAt:      latestCheckResult.CheckedAt.UTC().Format(time.RFC3339),
+	}
 }
 
 func generateAlertID() (string, error) {

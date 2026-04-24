@@ -15,8 +15,28 @@
 <div class="container py-4">
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h3 mb-0">Личный кабинет ping-tower</h1>
-    <div class="d-flex gap-2">
-      <a href="/login" class="btn btn-outline-light btn-sm">Авторизация</a>
+    <div class="d-flex gap-2 align-items-center">
+      <div class="dropdown">
+        <button
+          id="alertsBellButton"
+          class="btn btn-outline-info btn-sm position-relative"
+          type="button"
+          data-bs-toggle="dropdown"
+          aria-expanded="false"
+        >
+          Уведомления
+          <span id="alertsBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" hidden>0</span>
+        </button>
+        <div class="dropdown-menu dropdown-menu-end p-0 overflow-hidden border-secondary" style="width: min(92vw, 420px);">
+          <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom border-secondary">
+            <span class="fw-semibold">Алерты</span>
+            <button id="refreshNotificationsButton" class="btn btn-sm btn-outline-secondary" type="button">Обновить</button>
+          </div>
+          <div id="alertsDropdownBody" class="list-group list-group-flush" style="max-height: 380px; overflow-y: auto;">
+            <div class="list-group-item bg-dark text-secondary small">Уведомлений пока нет.</div>
+          </div>
+        </div>
+      </div>
       <button id="logoutButton" class="btn btn-outline-danger btn-sm" type="button">Выйти</button>
     </div>
   </div>
@@ -95,25 +115,6 @@
     <div class="card-body">
       <h2 class="h5">Статистика по выбранной цели</h2>
       <div id="statsBlock" class="text-secondary">Выберите «Статистика» у нужной цели.</div>
-    </div>
-  </div>
-
-  <div class="card shadow-sm border-secondary mb-3">
-    <div class="card-body">
-      <h2 class="h5">Алерты</h2>
-      <div class="table-responsive">
-        <table class="table table-dark table-sm align-middle">
-          <thead>
-          <tr>
-            <th>Target ID</th>
-            <th>Статус</th>
-            <th>Сообщение</th>
-            <th>Время</th>
-          </tr>
-          </thead>
-          <tbody id="alertsTableBody"></tbody>
-        </table>
-      </div>
     </div>
   </div>
 
@@ -232,6 +233,8 @@
   const telegramLinkButton = document.getElementById("telegramLinkButton");
   const telegramUnlinkButton = document.getElementById("telegramUnlinkButton");
   const telegramDeepLinkAnchor = document.getElementById("telegramDeepLinkAnchor");
+  const alertsBadge = document.getElementById("alertsBadge");
+  const alertsDropdownBody = document.getElementById("alertsDropdownBody");
 
   const telegramLinkModal = new bootstrap.Modal(document.getElementById("telegramLinkModal"));
   const telegramUnlinkModal = new bootstrap.Modal(document.getElementById("telegramUnlinkModal"));
@@ -366,6 +369,59 @@
     return responseBody;
   }
 
+  function formatAlertTime(rawTime) {
+    if (!rawTime) {
+      return "--:-- --.--.--";
+    }
+
+    const date = new Date(rawTime);
+    if (Number.isNaN(date.getTime())) {
+      return "--:-- --.--.--";
+    }
+
+    const paddedHour = String(date.getHours()).padStart(2, "0");
+    const paddedMinute = String(date.getMinutes()).padStart(2, "0");
+    const paddedDay = String(date.getDate()).padStart(2, "0");
+    const paddedMonth = String(date.getMonth() + 1).padStart(2, "0");
+    const shortYear = String(date.getFullYear()).slice(-2);
+
+    return `${paddedHour}:${paddedMinute} ${paddedDay}.${paddedMonth}.${shortYear}`;
+  }
+
+  function extractTargetNameFromMessage(message) {
+    if (!message) {
+      return "Неизвестная цель";
+    }
+
+    const downPrefix = "Target ";
+    if (message.startsWith(downPrefix) && message.includes(" is down")) {
+      return message.slice(downPrefix.length, message.indexOf(" is down")).trim() || "Неизвестная цель";
+    }
+
+    if (message.startsWith(downPrefix) && message.includes(" recovered")) {
+      return message.slice(downPrefix.length, message.indexOf(" recovered")).trim() || "Неизвестная цель";
+    }
+
+    return "Неизвестная цель";
+  }
+
+  function extractAlertError(alert) {
+    if (!alert || !alert.message) {
+      return alert.status === "resolved" ? "Цель восстановлена" : "Неизвестная ошибка";
+    }
+
+    if (alert.status === "resolved") {
+      return "Цель восстановлена";
+    }
+
+    const separatorIndex = alert.message.indexOf(":");
+    if (separatorIndex >= 0 && separatorIndex < alert.message.length - 1) {
+      return alert.message.slice(separatorIndex + 1).trim();
+    }
+
+    return alert.message;
+  }
+
   function renderTargets(targets) {
     const targetsTableBody = document.getElementById("targetsTableBody");
     targetsTableBody.innerHTML = "";
@@ -389,19 +445,38 @@
     }
   }
 
-  function renderAlerts(alerts) {
-    const alertsTableBody = document.getElementById("alertsTableBody");
-    alertsTableBody.innerHTML = "";
+  function renderNotifications(alerts, targetLookup) {
+    alertsDropdownBody.innerHTML = "";
+
+    if (!Array.isArray(alerts) || alerts.length === 0) {
+      alertsBadge.hidden = true;
+      alertsDropdownBody.innerHTML = '<div class="list-group-item bg-dark text-secondary small">Уведомлений пока нет.</div>';
+      return;
+    }
+
+    const unreadCount = alerts.length > 99 ? "99+" : String(alerts.length);
+    alertsBadge.textContent = unreadCount;
+    alertsBadge.hidden = false;
 
     for (const alert of alerts) {
-      const row = document.createElement("tr");
-      row.innerHTML = `
-        <td>${alert.target_id}</td>
-        <td>${alert.status}</td>
-        <td>${alert.message}</td>
-        <td>${alert.fired_at || "-"}</td>
+      const resolved = alert.status === "resolved";
+      const targetName = targetLookup.get(alert.target_id) || extractTargetNameFromMessage(alert.message);
+      const alertError = extractAlertError(alert);
+      const alertTime = formatAlertTime(resolved ? alert.resolved_at : alert.fired_at);
+      const statusBadgeClass = resolved ? "text-bg-success" : "text-bg-danger";
+      const statusLabel = resolved ? "resolved" : "firing";
+
+      const item = document.createElement("div");
+      item.className = "list-group-item bg-dark text-light border-secondary";
+      item.innerHTML = `
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <strong class="small">${targetName}</strong>
+          <span class="badge ${statusBadgeClass}">${statusLabel}</span>
+        </div>
+        <div class="small text-secondary mt-1">${alertError}</div>
+        <div class="small text-secondary mt-1">${alertTime}</div>
       `;
-      alertsTableBody.appendChild(row);
+      alertsDropdownBody.appendChild(item);
     }
   }
 
@@ -468,8 +543,12 @@
     const targets = await apiRequest("/targets?limit=50");
     renderTargets(targets);
 
+    const targetLookup = new Map();
+    for (const target of targets) {
+      targetLookup.set(target.id, target.name);
+    }
+
     const alerts = await apiRequest("/alerts?limit=50");
-    renderAlerts(alerts);
 
     if (currentSession.role === "admin") {
       const users = await apiRequest("/admin/users?limit=50");
@@ -477,7 +556,12 @@
 
       const allTargets = await apiRequest("/admin/targets?limit=50");
       renderAllTargets(allTargets);
+      for (const target of allTargets) {
+        targetLookup.set(target.id, target.name);
+      }
     }
+
+    renderNotifications(alerts, targetLookup);
   }
 
   async function initializeDashboard() {
@@ -505,6 +589,15 @@
     try {
       await initializeDashboard();
       showSuccess("Данные обновлены");
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  document.getElementById("refreshNotificationsButton").addEventListener("click", async () => {
+    try {
+      await loadDashboardData();
+      showSuccess("Уведомления обновлены");
     } catch (error) {
       showError(error.message);
     }

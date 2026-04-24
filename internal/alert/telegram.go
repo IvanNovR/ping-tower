@@ -21,8 +21,8 @@ func NewOutboxPublisher(redisClient *redis.Client, queueKey string) *OutboxPubli
 }
 
 // Publish enqueues a Telegram notification payload.
-func (publisher *OutboxPublisher) Publish(context context.Context, chatID int64, message string) error {
-	payload, encodeErr := telegram.EncodeOutboxMessage(telegram.OutboxMessage{ChatID: chatID, Message: message})
+func (publisher *OutboxPublisher) Publish(context context.Context, outboxMessage telegram.OutboxMessage) error {
+	payload, encodeErr := telegram.EncodeOutboxMessage(outboxMessage)
 	if encodeErr != nil {
 		return fmt.Errorf("encode outbox payload: %w", encodeErr)
 	}
