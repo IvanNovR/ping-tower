@@ -39,6 +39,8 @@ var (
 	ErrEmptyUserUpdate = errors.New("empty user update")
 	// ErrUserAccessDenied means current user has no access to requested operation.
 	ErrUserAccessDenied = errors.New("user access denied")
+	// ErrTelegramNotLinked means user has no Telegram binding to remove.
+	ErrTelegramNotLinked = errors.New("telegram not linked")
 )
 
 const refreshTokenPrefix = "auth:refresh:"
@@ -108,6 +110,31 @@ func (service *UserService) CreateTelegramLinkToken(context context.Context, use
 	}
 
 	return linkToken, int(service.linkTokenTTL.Seconds()), nil
+}
+
+// UnlinkTelegram removes Telegram account binding for user.
+func (service *UserService) UnlinkTelegram(context context.Context, userID string) error {
+	user, findErr := service.userRepository.FindByID(context, userID)
+	if findErr != nil {
+		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return ErrUserNotFound
+		}
+		return fmt.Errorf("find user for telegram unlink: %w", findErr)
+	}
+
+	if user.TelegramChatID == nil {
+		return ErrTelegramNotLinked
+	}
+
+	unlinkErr := service.userRepository.UnlinkTelegramBinding(context, userID)
+	if unlinkErr != nil {
+		if errors.Is(unlinkErr, gorm.ErrRecordNotFound) {
+			return ErrUserNotFound
+		}
+		return fmt.Errorf("unlink telegram binding: %w", unlinkErr)
+	}
+
+	return nil
 }
 
 // Register creates a new user and issues token pair.

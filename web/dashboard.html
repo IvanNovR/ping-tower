@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="ru" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ping-tower | Личный кабинет</title>
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+    integrity="sha384-LN+7fdVzj6u52u30Kp6M/trliBMCMKTyK833zpbD+pXdCLuTusPj697FH4R/5mcr"
+    crossorigin="anonymous"
+  >
+</head>
+<body class="bg-dark text-light">
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Личный кабинет ping-tower</h1>
+    <div class="d-flex gap-2">
+      <a href="/login" class="btn btn-outline-light btn-sm">Авторизация</a>
+      <button id="logoutButton" class="btn btn-outline-danger btn-sm" type="button">Выйти</button>
+    </div>
+  </div>
+
+  <div id="errorBanner" class="alert alert-danger" role="alert" hidden></div>
+  <div id="successBanner" class="alert alert-success" role="alert" hidden></div>
+
+  <div class="card shadow-sm border-secondary mb-3">
+    <div class="card-body d-flex flex-wrap gap-3 align-items-center">
+      <div>
+        <div class="text-secondary small">Пользователь</div>
+        <div id="currentUserLabel" class="fw-semibold">-</div>
+      </div>
+      <div>
+        <div class="text-secondary small">Роль</div>
+        <div id="currentRoleLabel" class="fw-semibold">-</div>
+      </div>
+      <button id="refreshDataButton" class="btn btn-sm btn-outline-info ms-auto" type="button">Обновить данные</button>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-secondary mb-3">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h5 mb-0">Telegram</h2>
+        <div class="d-flex gap-2">
+          <button id="telegramLinkButton" class="btn btn-sm btn-outline-primary" type="button" hidden>Привязать</button>
+          <button id="telegramUnlinkButton" class="btn btn-sm btn-outline-warning" type="button" hidden>Отвязать</button>
+        </div>
+      </div>
+      <div id="telegramStatusLabel" class="text-secondary small">Статус неизвестен.</div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-secondary mb-3">
+    <div class="card-body">
+      <h2 class="h5">Мои цели</h2>
+      <form id="createTargetForm" class="row g-2 mb-3">
+        <div class="col-12 col-md-3">
+          <input id="targetName" class="form-control bg-dark text-light border-secondary" type="text" placeholder="Название" required>
+        </div>
+        <div class="col-12 col-md-4">
+          <input id="targetURL" class="form-control bg-dark text-light border-secondary" type="url" placeholder="https://example.com" required>
+        </div>
+        <div class="col-6 col-md-2">
+          <input id="targetInterval" class="form-control bg-dark text-light border-secondary" type="number" min="10" value="60" required>
+        </div>
+        <div class="col-6 col-md-2">
+          <input id="targetTimeout" class="form-control bg-dark text-light border-secondary" type="number" min="1" value="5" required>
+        </div>
+        <div class="col-12 col-md-1 d-grid">
+          <button class="btn btn-success" type="submit">+</button>
+        </div>
+      </form>
+
+      <div class="table-responsive">
+        <table class="table table-dark table-sm align-middle">
+          <thead>
+          <tr>
+            <th>Название</th>
+            <th>URL</th>
+            <th>Метод</th>
+            <th>Интервал</th>
+            <th>Таймаут</th>
+            <th>Статус</th>
+            <th></th>
+          </tr>
+          </thead>
+          <tbody id="targetsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-secondary mb-3">
+    <div class="card-body">
+      <h2 class="h5">Статистика по выбранной цели</h2>
+      <div id="statsBlock" class="text-secondary">Выберите «Статистика» у нужной цели.</div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-secondary mb-3">
+    <div class="card-body">
+      <h2 class="h5">Алерты</h2>
+      <div class="table-responsive">
+        <table class="table table-dark table-sm align-middle">
+          <thead>
+          <tr>
+            <th>Target ID</th>
+            <th>Статус</th>
+            <th>Сообщение</th>
+            <th>Время</th>
+          </tr>
+          </thead>
+          <tbody id="alertsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="adminPanel" hidden>
+    <div class="card shadow-sm border-secondary mb-3">
+      <div class="card-body">
+        <h2 class="h5">Админ: пользователи</h2>
+        <form id="adminUpdateUserForm" class="row g-2 mb-3">
+          <div class="col-12 col-md-4">
+            <input id="adminUserID" class="form-control bg-dark text-light border-secondary" type="text" placeholder="User ID" required>
+          </div>
+          <div class="col-12 col-md-3">
+            <select id="adminUserRole" class="form-select bg-dark text-light border-secondary">
+              <option value="">Роль (не менять)</option>
+              <option value="user">user</option>
+              <option value="admin">admin</option>
+            </select>
+          </div>
+          <div class="col-12 col-md-4">
+            <input id="adminUserPassword" class="form-control bg-dark text-light border-secondary" type="password" minlength="8" placeholder="Новый пароль (опционально)">
+          </div>
+          <div class="col-12 col-md-1 d-grid">
+            <button class="btn btn-warning" type="submit">OK</button>
+          </div>
+        </form>
+
+        <div class="table-responsive">
+          <table class="table table-dark table-sm align-middle">
+            <thead>
+            <tr>
+              <th>ID</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Telegram</th>
+              <th>Created</th>
+            </tr>
+            </thead>
+            <tbody id="usersTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-secondary mb-3">
+      <div class="card-body">
+        <h2 class="h5">Админ: все цели</h2>
+        <div class="table-responsive">
+          <table class="table table-dark table-sm align-middle">
+            <thead>
+            <tr>
+              <th>ID</th>
+              <th>Owner ID</th>
+              <th>Название</th>
+              <th>URL</th>
+              <th>Активна</th>
+            </tr>
+            </thead>
+            <tbody id="allTargetsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="telegramLinkModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-secondary">
+      <div class="modal-header">
+        <h3 class="modal-title fs-5">Привязка Telegram</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">Нажмите кнопку ниже, чтобы открыть бота и завершить привязку аккаунта.</p>
+        <p class="small text-secondary mb-0">Ссылка одноразовая и имеет ограниченный TTL.</p>
+      </div>
+      <div class="modal-footer">
+        <a id="telegramDeepLinkAnchor" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Открыть Telegram</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="telegramUnlinkModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-secondary">
+      <div class="modal-header">
+        <h3 class="modal-title fs-5">Подтверждение отвязки</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        Вы уверены, что хотите отвязать Telegram аккаунт?
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+        <button id="confirmUnlinkButton" type="button" class="btn btn-warning">Отвязать</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/js/bootstrap.bundle.min.js" integrity="sha384-ndDqU0Gzau9qJ1lfW4pNLlhNTkCfHzAVBReH9diLvGRem5+R9g2FzA8ZGN954O5Q" crossorigin="anonymous"></script>
+<script>
+  const apiBasePath = "/api/v1";
+  const accessTokenStorageKey = "pt_access_token";
+  const refreshTokenStorageKey = "pt_refresh_token";
+
+  const errorBanner = document.getElementById("errorBanner");
+  const successBanner = document.getElementById("successBanner");
+  const logoutButton = document.getElementById("logoutButton");
+  const adminPanel = document.getElementById("adminPanel");
+  const currentUserLabel = document.getElementById("currentUserLabel");
+  const currentRoleLabel = document.getElementById("currentRoleLabel");
+  const statsBlock = document.getElementById("statsBlock");
+  const telegramStatusLabel = document.getElementById("telegramStatusLabel");
+  const telegramLinkButton = document.getElementById("telegramLinkButton");
+  const telegramUnlinkButton = document.getElementById("telegramUnlinkButton");
+  const telegramDeepLinkAnchor = document.getElementById("telegramDeepLinkAnchor");
+
+  const telegramLinkModal = new bootstrap.Modal(document.getElementById("telegramLinkModal"));
+  const telegramUnlinkModal = new bootstrap.Modal(document.getElementById("telegramUnlinkModal"));
+
+  let currentSession = null;
+
+  function showError(message) {
+    errorBanner.textContent = message;
+    errorBanner.hidden = false;
+  }
+
+  function clearError() {
+    errorBanner.hidden = true;
+    errorBanner.textContent = "";
+  }
+
+  function showSuccess(message) {
+    successBanner.textContent = message;
+    successBanner.hidden = false;
+    setTimeout(() => {
+      successBanner.hidden = true;
+      successBanner.textContent = "";
+    }, 2500);
+  }
+
+  function decodeJWT(token) {
+    try {
+      const tokenParts = token.split(".");
+      if (tokenParts.length < 2) {
+        return null;
+      }
+      const base64 = tokenParts[1].replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(atob(base64));
+    } catch {
+      return null;
+    }
+  }
+
+  function saveSession(tokenPair) {
+    localStorage.setItem(accessTokenStorageKey, tokenPair.access_token);
+    localStorage.setItem(refreshTokenStorageKey, tokenPair.refresh_token);
+  }
+
+  function clearSession() {
+    localStorage.removeItem(accessTokenStorageKey);
+    localStorage.removeItem(refreshTokenStorageKey);
+    currentSession = null;
+  }
+
+  function loadSession() {
+    const storedAccessToken = localStorage.getItem(accessTokenStorageKey);
+    const storedRefreshToken = localStorage.getItem(refreshTokenStorageKey);
+    if (!storedAccessToken || !storedRefreshToken) {
+      return null;
+    }
+
+    const tokenClaims = decodeJWT(storedAccessToken);
+    if (!tokenClaims || !tokenClaims.user_id || !tokenClaims.role) {
+      return null;
+    }
+
+    return {
+      accessToken: storedAccessToken,
+      refreshToken: storedRefreshToken,
+      userID: tokenClaims.user_id,
+      role: tokenClaims.role,
+      email: "-"
+    };
+  }
+
+  async function refreshTokens() {
+    const storedRefreshToken = localStorage.getItem(refreshTokenStorageKey);
+    if (!storedRefreshToken) {
+      clearSession();
+      return false;
+    }
+
+    const response = await fetch(`${apiBasePath}/user/refresh`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({refresh_token: storedRefreshToken})
+    });
+
+    if (!response.ok) {
+      clearSession();
+      return false;
+    }
+
+    const tokenPair = await response.json();
+    saveSession(tokenPair);
+    currentSession = loadSession();
+    return currentSession !== null;
+  }
+
+  async function apiRequest(path, options = {}, allowRetry = true) {
+    clearError();
+
+    if (!currentSession && path !== "/user/refresh") {
+      throw new Error("Требуется авторизация");
+    }
+
+    const requestHeaders = new Headers(options.headers || {});
+    if (!requestHeaders.has("Content-Type") && options.body) {
+      requestHeaders.set("Content-Type", "application/json");
+    }
+
+    if (currentSession) {
+      requestHeaders.set("Authorization", `Bearer ${currentSession.accessToken}`);
+    }
+
+    const response = await fetch(`${apiBasePath}${path}`, {...options, headers: requestHeaders});
+    if (response.status === 401 && allowRetry) {
+      const refreshed = await refreshTokens();
+      if (refreshed) {
+        return apiRequest(path, options, false);
+      }
+      throw new Error("Сессия истекла, войдите снова");
+    }
+
+    let responseBody = null;
+    try {
+      responseBody = await response.json();
+    } catch {
+      responseBody = null;
+    }
+
+    if (!response.ok) {
+      const message = responseBody && responseBody.error ? responseBody.error : `HTTP ${response.status}`;
+      throw new Error(message);
+    }
+
+    return responseBody;
+  }
+
+  function renderTargets(targets) {
+    const targetsTableBody = document.getElementById("targetsTableBody");
+    targetsTableBody.innerHTML = "";
+
+    for (const target of targets) {
+      const row = document.createElement("tr");
+      row.innerHTML = `
+        <td>${target.name}</td>
+        <td>${target.url}</td>
+        <td>${target.method}</td>
+        <td>${target.interval_sec}s</td>
+        <td>${target.timeout_sec}s</td>
+        <td>${target.is_active ? "active" : "paused"}</td>
+        <td class="text-end">
+          <button class="btn btn-sm btn-outline-info" data-action="stats" data-id="${target.id}">Статистика</button>
+          <button class="btn btn-sm btn-outline-secondary" data-action="toggle" data-id="${target.id}">${target.is_active ? "Pause" : "Start"}</button>
+          <button class="btn btn-sm btn-outline-danger" data-action="delete" data-id="${target.id}">Удалить</button>
+        </td>
+      `;
+      targetsTableBody.appendChild(row);
+    }
+  }
+
+  function renderAlerts(alerts) {
+    const alertsTableBody = document.getElementById("alertsTableBody");
+    alertsTableBody.innerHTML = "";
+
+    for (const alert of alerts) {
+      const row = document.createElement("tr");
+      row.innerHTML = `
+        <td>${alert.target_id}</td>
+        <td>${alert.status}</td>
+        <td>${alert.message}</td>
+        <td>${alert.fired_at || "-"}</td>
+      `;
+      alertsTableBody.appendChild(row);
+    }
+  }
+
+  function renderUsers(users) {
+    const usersTableBody = document.getElementById("usersTableBody");
+    usersTableBody.innerHTML = "";
+
+    for (const user of users) {
+      const row = document.createElement("tr");
+      row.innerHTML = `
+        <td>${user.id}</td>
+        <td>${user.email}</td>
+        <td>${user.role}</td>
+        <td>${user.telegram_linked ? "yes" : "no"}</td>
+        <td>${user.created_at}</td>
+      `;
+      usersTableBody.appendChild(row);
+    }
+  }
+
+  function renderAllTargets(targets) {
+    const allTargetsTableBody = document.getElementById("allTargetsTableBody");
+    allTargetsTableBody.innerHTML = "";
+
+    for (const target of targets) {
+      const row = document.createElement("tr");
+      row.innerHTML = `
+        <td>${target.id}</td>
+        <td>${target.owner_id}</td>
+        <td>${target.name}</td>
+        <td>${target.url}</td>
+        <td>${target.is_active ? "yes" : "no"}</td>
+      `;
+      allTargetsTableBody.appendChild(row);
+    }
+  }
+
+  function updateTelegramUI(profile) {
+    const telegramLinked = !!profile.telegram_linked;
+
+    if (telegramLinked) {
+      telegramStatusLabel.textContent = "Telegram аккаунт привязан.";
+      telegramUnlinkButton.hidden = false;
+      telegramLinkButton.hidden = true;
+      return;
+    }
+
+    telegramStatusLabel.textContent = "Telegram аккаунт не привязан.";
+    telegramUnlinkButton.hidden = true;
+    telegramLinkButton.hidden = false;
+  }
+
+  async function loadUserProfile() {
+    const profile = await apiRequest(`/users/${currentSession.userID}`);
+    currentSession.email = profile.email;
+    currentUserLabel.textContent = `${profile.email} (${profile.id})`;
+    currentRoleLabel.textContent = profile.role;
+    adminPanel.hidden = profile.role !== "admin";
+    currentSession.role = profile.role;
+    updateTelegramUI(profile);
+  }
+
+  async function loadDashboardData() {
+    const targets = await apiRequest("/targets?limit=50");
+    renderTargets(targets);
+
+    const alerts = await apiRequest("/alerts?limit=50");
+    renderAlerts(alerts);
+
+    if (currentSession.role === "admin") {
+      const users = await apiRequest("/admin/users?limit=50");
+      renderUsers(users);
+
+      const allTargets = await apiRequest("/admin/targets?limit=50");
+      renderAllTargets(allTargets);
+    }
+  }
+
+  async function initializeDashboard() {
+    await loadUserProfile();
+    await loadDashboardData();
+  }
+
+  logoutButton.addEventListener("click", async () => {
+    try {
+      if (currentSession) {
+        await apiRequest("/user/logout", {
+          method: "POST",
+          body: JSON.stringify({refresh_token: currentSession.refreshToken})
+        }, false);
+      }
+    } catch {
+      // Ignore logout API error and cleanup locally.
+    } finally {
+      clearSession();
+      window.location.replace("/login");
+    }
+  });
+
+  document.getElementById("refreshDataButton").addEventListener("click", async () => {
+    try {
+      await initializeDashboard();
+      showSuccess("Данные обновлены");
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  telegramLinkButton.addEventListener("click", async () => {
+    try {
+      const response = await apiRequest("/user/telegram/link", {method: "POST"});
+      if (!response.link_url) {
+        throw new Error("Ссылка привязки не получена");
+      }
+
+      telegramDeepLinkAnchor.href = response.link_url;
+      telegramLinkModal.show();
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  telegramDeepLinkAnchor.addEventListener("click", () => {
+    telegramLinkModal.hide();
+    showSuccess("Telegram открыт. После /start вернитесь и обновите данные.");
+  });
+
+  telegramUnlinkButton.addEventListener("click", () => {
+    telegramUnlinkModal.show();
+  });
+
+  document.getElementById("confirmUnlinkButton").addEventListener("click", async () => {
+    try {
+      await apiRequest("/user/telegram/unlink", {method: "POST"});
+      telegramUnlinkModal.hide();
+      await loadUserProfile();
+      showSuccess("Telegram аккаунт отвязан");
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  document.getElementById("createTargetForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    try {
+      await apiRequest("/targets", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("targetName").value,
+          url: document.getElementById("targetURL").value,
+          method: "GET",
+          interval_sec: Number(document.getElementById("targetInterval").value),
+          timeout_sec: Number(document.getElementById("targetTimeout").value)
+        })
+      });
+      event.target.reset();
+      document.getElementById("targetInterval").value = "60";
+      document.getElementById("targetTimeout").value = "5";
+      await loadDashboardData();
+      showSuccess("Цель добавлена");
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  document.getElementById("targetsTableBody").addEventListener("click", async (event) => {
+    const targetButton = event.target.closest("button");
+    if (!targetButton) {
+      return;
+    }
+
+    const targetID = targetButton.dataset.id;
+    const action = targetButton.dataset.action;
+
+    try {
+      if (action === "delete") {
+        await apiRequest(`/targets/${targetID}`, {method: "DELETE"});
+        showSuccess("Цель удалена");
+      }
+
+      if (action === "stats") {
+        const stats = await apiRequest(`/targets/${targetID}/stats`);
+        statsBlock.textContent = `uptime_24h=${stats.uptime_24h}%, avg_response_ms=${stats.avg_response_ms}, errors=${stats.errors}`;
+      }
+
+      if (action === "toggle") {
+        const target = await apiRequest(`/targets/${targetID}`);
+        await apiRequest(`/targets/${targetID}`, {
+          method: "PUT",
+          body: JSON.stringify({is_active: !target.is_active})
+        });
+        showSuccess("Статус цели обновлен");
+      }
+
+      await loadDashboardData();
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  document.getElementById("adminUpdateUserForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const userID = document.getElementById("adminUserID").value.trim();
+    const role = document.getElementById("adminUserRole").value;
+    const password = document.getElementById("adminUserPassword").value;
+
+    const payload = {};
+    if (role) {
+      payload.role = role;
+    }
+    if (password) {
+      payload.password = password;
+    }
+
+    if (Object.keys(payload).length === 0) {
+      showError("Укажите роль или пароль для обновления пользователя");
+      return;
+    }
+
+    try {
+      await apiRequest(`/admin/users/${userID}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload)
+      });
+      document.getElementById("adminUserPassword").value = "";
+      await loadDashboardData();
+      showSuccess("Пользователь обновлен");
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  async function boot() {
+    currentSession = loadSession();
+    if (!currentSession) {
+      window.location.replace("/login");
+      return;
+    }
+
+    try {
+      await initializeDashboard();
+    } catch {
+      clearSession();
+      window.location.replace("/login");
+    }
+  }
+
+  boot();
+</script>
+</body>
+</html>
+

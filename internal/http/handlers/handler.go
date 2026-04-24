@@ -11,10 +11,11 @@ import (
 
 // Handler holds dependencies for HTTP handlers.
 type Handler struct {
-	logger        *slog.Logger
-	alertService  *service.AlertService
-	userService   *service.UserService
-	targetService *service.TargetService
+	logger              *slog.Logger
+	alertService        *service.AlertService
+	userService         *service.UserService
+	targetService       *service.TargetService
+	telegramBotUsername string
 }
 
 // New creates a handler set with injected dependencies.
@@ -23,12 +24,14 @@ func New(
 	alertService *service.AlertService,
 	userService *service.UserService,
 	targetService *service.TargetService,
+	telegramBotUsername string,
 ) *Handler {
 	return &Handler{
-		logger:        logger,
-		alertService:  alertService,
-		userService:   userService,
-		targetService: targetService,
+		logger:              logger,
+		alertService:        alertService,
+		userService:         userService,
+		targetService:       targetService,
+		telegramBotUsername: telegramBotUsername,
 	}
 }
 

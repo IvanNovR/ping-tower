@@ -81,6 +81,7 @@ type AlerterConfig struct {
 // TelegramConfig describes Telegram notifier settings.
 type TelegramConfig struct {
 	Token           string
+	BotUsername     string
 	PollTimeoutSec  int
 	LinkTokenTTLSec int
 	OutboxQueue     string
@@ -139,6 +140,7 @@ func Load() (*AppConfig, error) {
 
 	telegramConfig := TelegramConfig{
 		Token:           configurationStore.String("telegram.token"),
+		BotUsername:     strings.TrimSpace(configurationStore.String("telegram.bot_username")),
 		PollTimeoutSec:  getIntWithDefault(configurationStore, "telegram.poll_timeout_sec", defaultTelegramPollTimeoutSec),
 		LinkTokenTTLSec: getIntWithDefault(configurationStore, "telegram.link_token_ttl_sec", defaultTelegramLinkTTLSec),
 		OutboxQueue:     getStringWithDefault(configurationStore, "telegram.outbox_queue", defaultTelegramOutboxQueue),

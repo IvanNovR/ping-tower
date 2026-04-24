@@ -99,7 +99,7 @@ func (runner *Runner) handleUpdate(ctx context.Context, update tgbotapi.Update) 
 	}
 
 	if strings.HasPrefix(incomingText, "/start") {
-		runner.reply(update.Message.Chat.ID, "Use command: /link <token> to bind your account.")
+		runner.handleStartCommand(ctx, update.Message.Chat.ID, incomingText)
 		return
 	}
 
@@ -122,6 +122,26 @@ func (runner *Runner) handleLinkCommand(ctx context.Context, chatID int64, incom
 		return
 	}
 
+	runner.bindByToken(ctx, chatID, linkToken)
+}
+
+func (runner *Runner) handleStartCommand(ctx context.Context, chatID int64, incomingText string) {
+	commandParts := strings.Fields(incomingText)
+	if len(commandParts) < 2 {
+		runner.reply(chatID, "Use your personal link from ping-tower WEB UI to bind account.")
+		return
+	}
+
+	startToken := strings.TrimSpace(commandParts[1])
+	if startToken == "" {
+		runner.reply(chatID, "Invalid token.")
+		return
+	}
+
+	runner.bindByToken(ctx, chatID, startToken)
+}
+
+func (runner *Runner) bindByToken(ctx context.Context, chatID int64, linkToken string) {
 	redisKey := telegram.BuildLinkTokenKey(linkToken)
 	userID, getDeleteErr := runner.redisClient.GetDel(ctx, redisKey).Result()
 	if getDeleteErr != nil {

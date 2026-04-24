@@ -77,7 +77,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	routerHandlers := handlers.New(logger, alertService, authService, targetService)
+	routerHandlers := handlers.New(
+		logger,
+		alertService,
+		authService,
+		targetService,
+		applicationConfig.Telegram.BotUsername,
+	)
 	router := transporthttp.NewRouter(logger, routerHandlers, tokenManager)
 
 	serverAddress := fmt.Sprintf(":%d", applicationConfig.API.Port)

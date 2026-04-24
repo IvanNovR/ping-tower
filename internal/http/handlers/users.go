@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -22,7 +23,7 @@ type userResponse struct {
 
 type telegramLinkTokenResponse struct {
 	LinkToken    string `json:"link_token"`
-	Command      string `json:"command"`
+	LinkURL      string `json:"link_url"`
 	ExpiresInSec int    `json:"expires_in_sec"`
 }
 
@@ -354,11 +355,45 @@ func (handler *Handler) CreateTelegramLinkToken(context *gin.Context) {
 		return
 	}
 
+	normalizedBotUsername := strings.TrimPrefix(strings.TrimSpace(handler.telegramBotUsername), "@")
+	if normalizedBotUsername == "" {
+		writeError(context, http.StatusInternalServerError, "telegram bot username is not configured")
+		return
+	}
+
 	context.JSON(http.StatusOK, telegramLinkTokenResponse{
 		LinkToken:    linkToken,
-		Command:      "/link " + linkToken,
+		LinkURL:      fmt.Sprintf("https://t.me/%s?start=%s", normalizedBotUsername, linkToken),
 		ExpiresInSec: expiresInSec,
 	})
+}
+
+// UnlinkTelegramAccount removes Telegram binding for current user.
+func (handler *Handler) UnlinkTelegramAccount(context *gin.Context) {
+	userID, _, identityOK := extractIdentity(context)
+	if !identityOK {
+		writeError(context, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	unlinkErr := handler.userService.UnlinkTelegram(context.Request.Context(), userID)
+	if unlinkErr != nil {
+		if errors.Is(unlinkErr, service.ErrUserNotFound) {
+			writeError(context, http.StatusNotFound, "user not found")
+			return
+		}
+
+		if errors.Is(unlinkErr, service.ErrTelegramNotLinked) {
+			writeError(context, http.StatusBadRequest, "telegram is not linked")
+			return
+		}
+
+		handler.logger.Error("unlink telegram account failed", "error", unlinkErr, "user_id", userID)
+		writeError(context, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	context.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
 
 func toUserResponse(user models.User) userResponse {

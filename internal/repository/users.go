@@ -135,3 +135,23 @@ func (repository *UserRepository) UpdateTelegramBinding(
 
 	return nil
 }
+
+// UnlinkTelegramBinding removes Telegram chat binding from a user account.
+func (repository *UserRepository) UnlinkTelegramBinding(context context.Context, userID string) error {
+	result := repository.database.WithContext(context).
+		Model(&models.User{}).
+		Where("id = ?", userID).
+		Updates(map[string]interface{}{
+			"telegram_chat_id":   nil,
+			"telegram_linked_at": nil,
+		})
+	if result.Error != nil {
+		return fmt.Errorf("unlink telegram binding: %w", result.Error)
+	}
+
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("unlink telegram binding: %w", gorm.ErrRecordNotFound)
+	}
+
+	return nil
+}

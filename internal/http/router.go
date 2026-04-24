@@ -2,12 +2,14 @@ package transporthttp
 
 import (
 	"log/slog"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 
 	jwtmanager "ping-tower/internal/auth"
 	"ping-tower/internal/http/handlers"
 	"ping-tower/internal/http/middleware"
+	"ping-tower/web"
 )
 
 // NewRouter builds all API routes and connects them with handlers.
@@ -15,6 +17,19 @@ func NewRouter(logger *slog.Logger, apiHandlers *handlers.Handler, tokenManager 
 	routerEngine := gin.New()
 	routerEngine.Use(gin.Recovery())
 	routerEngine.Use(gin.Logger())
+
+	routerEngine.GET("/", func(context *gin.Context) {
+		context.Data(http.StatusOK, "text/html; charset=utf-8", web.IndexHTML)
+	})
+	routerEngine.GET("/index.html", func(context *gin.Context) {
+		context.Data(http.StatusOK, "text/html; charset=utf-8", web.IndexHTML)
+	})
+	routerEngine.GET("/login", func(context *gin.Context) {
+		context.Data(http.StatusOK, "text/html; charset=utf-8", web.LoginHTML)
+	})
+	routerEngine.GET("/dashboard", func(context *gin.Context) {
+		context.Data(http.StatusOK, "text/html; charset=utf-8", web.DashboardHTML)
+	})
 
 	routerEngine.GET("/health", apiHandlers.Health)
 
@@ -41,6 +56,7 @@ func NewRouter(logger *slog.Logger, apiHandlers *handlers.Handler, tokenManager 
 
 		protectedRoutes.GET("/users/:id", apiHandlers.GetUserByID)
 		protectedRoutes.POST("/user/telegram/link", apiHandlers.CreateTelegramLinkToken)
+		protectedRoutes.POST("/user/telegram/unlink", apiHandlers.UnlinkTelegramAccount)
 
 		targetRoutes := protectedRoutes.Group("/targets")
 		{

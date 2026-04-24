@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ru" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ping-tower | Авторизация</title>
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+    integrity="sha384-LN+7fdVzj6u52u30Kp6M/trliBMCMKTyK833zpbD+pXdCLuTusPj697FH4R/5mcr"
+    crossorigin="anonymous"
+  >
+</head>
+<body class="bg-dark text-light">
+<div class="container py-5" style="max-width: 560px;">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">ping-tower</h1>
+    <a href="/dashboard" class="btn btn-outline-light btn-sm">Личный кабинет</a>
+  </div>
+
+  <div id="errorBanner" class="alert alert-danger" role="alert" hidden></div>
+
+  <div class="card shadow-sm border-secondary">
+    <div class="card-body p-4">
+      <h2 id="authTitle" class="h5 mb-3">Вход</h2>
+
+      <form id="loginForm" class="row g-2">
+        <div class="col-12">
+          <input id="loginEmail" class="form-control bg-dark text-light border-secondary" type="email" placeholder="Email" required>
+        </div>
+        <div class="col-12">
+          <input id="loginPassword" class="form-control bg-dark text-light border-secondary" type="password" placeholder="Пароль" required>
+        </div>
+        <div class="col-12 d-grid mt-2">
+          <button id="submitButton" class="btn btn-primary" type="submit">Войти</button>
+        </div>
+      </form>
+
+      <p class="small text-secondary mt-3 mb-0" id="switchTextBlock">
+        У вас еще нет аккаунта?
+        <a href="#" id="switchModeLink" class="link-info">Зарегистрироваться</a>
+      </p>
+    </div>
+  </div>
+</div>
+
+<script>
+  const apiBasePath = "/api/v1";
+  const accessTokenStorageKey = "pt_access_token";
+  const refreshTokenStorageKey = "pt_refresh_token";
+
+  const errorBanner = document.getElementById("errorBanner");
+  const authTitle = document.getElementById("authTitle");
+  const submitButton = document.getElementById("submitButton");
+  const switchTextBlock = document.getElementById("switchTextBlock");
+  const switchModeLink = document.getElementById("switchModeLink");
+
+  let currentMode = "login";
+
+  function showError(message) {
+    errorBanner.textContent = message;
+    errorBanner.hidden = false;
+  }
+
+  function clearError() {
+    errorBanner.hidden = true;
+    errorBanner.textContent = "";
+  }
+
+  function decodeJWT(token) {
+    try {
+      const tokenParts = token.split(".");
+      if (tokenParts.length < 2) {
+        return null;
+      }
+      const base64 = tokenParts[1].replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(atob(base64));
+    } catch {
+      return null;
+    }
+  }
+
+  function saveSession(tokenPair) {
+    localStorage.setItem(accessTokenStorageKey, tokenPair.access_token);
+    localStorage.setItem(refreshTokenStorageKey, tokenPair.refresh_token);
+  }
+
+  function hasValidSession() {
+    const accessToken = localStorage.getItem(accessTokenStorageKey);
+    const refreshToken = localStorage.getItem(refreshTokenStorageKey);
+    if (!accessToken || !refreshToken) {
+      return false;
+    }
+    const claims = decodeJWT(accessToken);
+    return claims && claims.user_id && claims.role;
+  }
+
+  function updateAuthModeUI() {
+    if (currentMode === "login") {
+      authTitle.textContent = "Вход";
+      submitButton.textContent = "Войти";
+      switchTextBlock.innerHTML = 'У вас еще нет аккаунта? <a href="#" id="switchModeLink" class="link-info">Зарегистрироваться</a>';
+      document.getElementById("switchModeLink").addEventListener("click", onSwitchModeClick);
+      return;
+    }
+
+    authTitle.textContent = "Регистрация";
+    submitButton.textContent = "Создать аккаунт";
+    switchTextBlock.innerHTML = 'Уже есть аккаунт? <a href="#" id="switchModeLink" class="link-info">Войти</a>';
+    document.getElementById("switchModeLink").addEventListener("click", onSwitchModeClick);
+  }
+
+  function onSwitchModeClick(event) {
+    event.preventDefault();
+    clearError();
+    currentMode = currentMode === "login" ? "register" : "login";
+    updateAuthModeUI();
+  }
+
+  async function authRequest(path, payload) {
+    clearError();
+
+    const response = await fetch(`${apiBasePath}${path}`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    });
+
+    let responseBody = null;
+    try {
+      responseBody = await response.json();
+    } catch {
+      responseBody = null;
+    }
+
+    if (!response.ok) {
+      throw new Error(responseBody && responseBody.error ? responseBody.error : `HTTP ${response.status}`);
+    }
+
+    return responseBody;
+  }
+
+  document.getElementById("loginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    try {
+      const path = currentMode === "login" ? "/user/login" : "/user/register";
+      const tokenPair = await authRequest(path, {
+        email: document.getElementById("loginEmail").value.trim(),
+        password: document.getElementById("loginPassword").value
+      });
+      saveSession(tokenPair);
+      window.location.href = "/dashboard";
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  switchModeLink.addEventListener("click", onSwitchModeClick);
+
+  if (hasValidSession()) {
+    window.location.replace("/dashboard");
+  }
+</script>
+</body>
+</html>
