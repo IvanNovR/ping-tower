@@ -122,8 +122,8 @@ func (repository *TargetRepository) GetStats24h(context context.Context, targetI
 	queryErr := repository.database.WithContext(context).
 		Model(&models.CheckResult{}).
 		Select(
-			"COALESCE(AVG(CASE WHEN success THEN 100.0 ELSE 0.0 END), 0) AS uptime_24h, "+
-				"COALESCE(AVG(response_time_ms), 0) AS avg_response_ms, "+
+			"COALESCE(AVG(CASE WHEN success THEN 100.0 ELSE 0.0 END), 0)::double precision AS uptime_24h, "+
+				"COALESCE(ROUND(AVG(response_time_ms)), 0)::bigint AS avg_response_ms, "+
 				"COALESCE(SUM(CASE WHEN success THEN 0 ELSE 1 END), 0) AS errors",
 		).
 		Where("target_id = ?", targetID).
