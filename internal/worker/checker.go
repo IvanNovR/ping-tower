@@ -180,6 +180,13 @@ func (checker *Checker) executeCheck(ctx context.Context, target models.Target) 
 		return
 	}
 	request.Header.Set("User-Agent", checkerUserAgent)
+	for requestHeaderName, requestHeaderValue := range target.RequestHeaders {
+		trimmedHeaderName := strings.TrimSpace(requestHeaderName)
+		if trimmedHeaderName == "" {
+			continue
+		}
+		request.Header.Set(trimmedHeaderName, requestHeaderValue)
+	}
 
 	startedAt := time.Now()
 	response, requestErr := checker.httpClient.Do(request)
@@ -275,9 +282,28 @@ func shouldRestartRunner(currentTarget models.Target, nextTarget models.Target) 
 		return true
 	}
 
+	if !headersEqual(currentTarget.RequestHeaders, nextTarget.RequestHeaders) {
+		return true
+	}
+
 	return currentTarget.URL != nextTarget.URL ||
 		currentTarget.IntervalSec != nextTarget.IntervalSec ||
 		currentTarget.TimeoutSec != nextTarget.TimeoutSec
+}
+
+func headersEqual(leftHeaders map[string]string, rightHeaders map[string]string) bool {
+	if len(leftHeaders) != len(rightHeaders) {
+		return false
+	}
+
+	for leftHeaderName, leftHeaderValue := range leftHeaders {
+		rightHeaderValue, exists := rightHeaders[leftHeaderName]
+		if !exists || rightHeaderValue != leftHeaderValue {
+			return false
+		}
+	}
+
+	return true
 }
 
 func normalizeTargetInterval(intervalSec int) time.Duration {

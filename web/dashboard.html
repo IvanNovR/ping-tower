@@ -121,6 +121,17 @@
             <div class="col-12 col-md-4">
               <input id="targetURL" class="form-control bg-dark text-light border-secondary" type="url" placeholder="https://example.com" required>
             </div>
+            <div class="col-6 col-md-1">
+              <select id="targetMethod" class="form-select bg-dark text-light border-secondary" title="Метод">
+                <option value="GET" selected>GET</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+                <option value="DELETE">DELETE</option>
+                <option value="HEAD">HEAD</option>
+                <option value="OPTIONS">OPTIONS</option>
+              </select>
+            </div>
             <div class="col-6 col-md-2">
               <input id="targetInterval" class="form-control bg-dark text-light border-secondary" type="number" min="10" value="60" required>
             </div>
@@ -129,6 +140,9 @@
             </div>
             <div class="col-12 col-md-1 d-grid">
               <button class="btn btn-success" type="submit">+</button>
+            </div>
+            <div class="col-12">
+              <textarea id="targetHeaders" class="form-control bg-dark text-light border-secondary" rows="2" placeholder="Заголовки (по одному на строку):&#10;Authorization: Bearer your-token&#10;X-Env: prod"></textarea>
             </div>
           </form>
 
@@ -467,6 +481,37 @@
     const shortYear = String(date.getFullYear()).slice(-2);
 
     return `${paddedHour}:${paddedMinute} ${paddedDay}.${paddedMonth}.${shortYear}`;
+  }
+
+  function parseRequestHeaders(rawHeadersText) {
+    const parsedHeaders = {};
+    const trimmedHeadersText = rawHeadersText.trim();
+    if (!trimmedHeadersText) {
+      return parsedHeaders;
+    }
+
+    const rawHeaderLines = trimmedHeadersText.split("\n");
+    for (const rawHeaderLine of rawHeaderLines) {
+      const trimmedHeaderLine = rawHeaderLine.trim();
+      if (!trimmedHeaderLine) {
+        continue;
+      }
+
+      const separatorIndex = trimmedHeaderLine.indexOf(":");
+      if (separatorIndex <= 0) {
+        throw new Error(`Неверный формат заголовка: ${trimmedHeaderLine}`);
+      }
+
+      const headerName = trimmedHeaderLine.slice(0, separatorIndex).trim();
+      const headerValue = trimmedHeaderLine.slice(separatorIndex + 1).trim();
+      if (!headerName) {
+        throw new Error(`Пустое имя заголовка: ${trimmedHeaderLine}`);
+      }
+
+      parsedHeaders[headerName] = headerValue;
+    }
+
+    return parsedHeaders;
   }
 
   function extractTargetNameFromMessage(message) {
@@ -1003,17 +1048,20 @@
     event.preventDefault();
 
     try {
+      const requestHeaders = parseRequestHeaders(document.getElementById("targetHeaders").value);
       await apiRequest("/targets", {
         method: "POST",
         body: JSON.stringify({
           name: document.getElementById("targetName").value,
           url: document.getElementById("targetURL").value,
-          method: "GET",
+          method: document.getElementById("targetMethod").value,
+          request_headers: requestHeaders,
           interval_sec: Number(document.getElementById("targetInterval").value),
           timeout_sec: Number(document.getElementById("targetTimeout").value)
         })
       });
       event.target.reset();
+      document.getElementById("targetMethod").value = "GET";
       document.getElementById("targetInterval").value = "60";
       document.getElementById("targetTimeout").value = "5";
       await loadDashboardData();

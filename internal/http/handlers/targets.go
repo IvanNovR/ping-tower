@@ -12,20 +12,22 @@ import (
 )
 
 type createTargetRequest struct {
-	Name        string `json:"name"`
-	URL         string `json:"url"`
-	Method      string `json:"method"`
-	IntervalSec int    `json:"interval_sec"`
-	TimeoutSec  int    `json:"timeout_sec"`
+	Name           string            `json:"name"`
+	URL            string            `json:"url"`
+	Method         string            `json:"method"`
+	RequestHeaders map[string]string `json:"request_headers"`
+	IntervalSec    int               `json:"interval_sec"`
+	TimeoutSec     int               `json:"timeout_sec"`
 }
 
 type updateTargetRequest struct {
-	Name        *string `json:"name"`
-	URL         *string `json:"url"`
-	Method      *string `json:"method"`
-	IntervalSec *int    `json:"interval_sec"`
-	TimeoutSec  *int    `json:"timeout_sec"`
-	IsActive    *bool   `json:"is_active"`
+	Name           *string            `json:"name"`
+	URL            *string            `json:"url"`
+	Method         *string            `json:"method"`
+	RequestHeaders *map[string]string `json:"request_headers"`
+	IntervalSec    *int               `json:"interval_sec"`
+	TimeoutSec     *int               `json:"timeout_sec"`
+	IsActive       *bool              `json:"is_active"`
 }
 
 // CreateTarget handles target creation.
@@ -46,6 +48,7 @@ func (handler *Handler) CreateTarget(context *gin.Context) {
 		Name:        request.Name,
 		URL:         request.URL,
 		Method:      request.Method,
+		Headers:     request.RequestHeaders,
 		IntervalSec: request.IntervalSec,
 		TimeoutSec:  request.TimeoutSec,
 	})
@@ -260,6 +263,7 @@ func (handler *Handler) UpdateTarget(context *gin.Context) {
 		Name:        request.Name,
 		URL:         request.URL,
 		Method:      request.Method,
+		Headers:     request.RequestHeaders,
 		IntervalSec: request.IntervalSec,
 		TimeoutSec:  request.TimeoutSec,
 		IsActive:    request.IsActive,

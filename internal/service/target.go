@@ -32,6 +32,9 @@ const (
 	minimumIntervalSec     = 10
 	minimumTimeoutSec      = 1
 	defaultHTTPMethod      = "GET"
+	maximumRequestHeaders  = 50
+	maximumHeaderNameLen   = 256
+	maximumHeaderValueLen  = 4096
 	defaultTargetListLimit = 20
 	maximumTargetListLimit = 100
 	defaultCheckListLimit  = 100
@@ -53,6 +56,7 @@ type CreateInput struct {
 	Name        string
 	URL         string
 	Method      string
+	Headers     map[string]string
 	IntervalSec int
 	TimeoutSec  int
 }
@@ -62,6 +66,7 @@ type UpdateInput struct {
 	Name        *string
 	URL         *string
 	Method      *string
+	Headers     *map[string]string
 	IntervalSec *int
 	TimeoutSec  *int
 	IsActive    *bool
@@ -109,6 +114,11 @@ func (service *TargetService) Create(context context.Context, ownerID string, in
 		return nil, validationErr
 	}
 
+	normalizedHeaders, headersErr := normalizeRequestHeaders(input.Headers)
+	if headersErr != nil {
+		return nil, headersErr
+	}
+
 	targetID, targetIDErr := generateTargetID()
 	if targetIDErr != nil {
 		return nil, fmt.Errorf("generate target id: %w", targetIDErr)
@@ -116,16 +126,17 @@ func (service *TargetService) Create(context context.Context, ownerID string, in
 
 	now := time.Now().UTC()
 	target := &models.Target{
-		ID:          targetID,
-		OwnerID:     ownerID,
-		Name:        normalizedName,
-		URL:         normalizedURL,
-		Method:      normalizedMethod,
-		IntervalSec: input.IntervalSec,
-		TimeoutSec:  input.TimeoutSec,
-		IsActive:    true,
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		ID:             targetID,
+		OwnerID:        ownerID,
+		Name:           normalizedName,
+		URL:            normalizedURL,
+		Method:         normalizedMethod,
+		RequestHeaders: normalizedHeaders,
+		IntervalSec:    input.IntervalSec,
+		TimeoutSec:     input.TimeoutSec,
+		IsActive:       true,
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}
 
 	createErr := service.targetRepository.Create(context, target)
@@ -286,6 +297,14 @@ func (service *TargetService) Update(context context.Context, userID string, rol
 		updates["method"] = normalizedMethod
 	}
 
+	if input.Headers != nil {
+		normalizedHeaders, headersErr := normalizeRequestHeaders(*input.Headers)
+		if headersErr != nil {
+			return nil, ErrInvalidTargetUpdate
+		}
+		updates["request_headers"] = normalizedHeaders
+	}
+
 	if input.IntervalSec != nil {
 		if *input.IntervalSec < minimumIntervalSec {
 			return nil, ErrInvalidTargetUpdate
@@ -369,6 +388,33 @@ func validateCreateInput(name string, rawURL string, method string, intervalSec 
 	}
 
 	return nil
+}
+
+func normalizeRequestHeaders(rawHeaders map[string]string) (map[string]string, error) {
+	if len(rawHeaders) == 0 {
+		return map[string]string{}, nil
+	}
+
+	if len(rawHeaders) > maximumRequestHeaders {
+		return nil, ErrInvalidTargetInput
+	}
+
+	normalizedHeaders := make(map[string]string, len(rawHeaders))
+	for rawHeaderName, rawHeaderValue := range rawHeaders {
+		normalizedHeaderName := strings.TrimSpace(rawHeaderName)
+		if normalizedHeaderName == "" || len(normalizedHeaderName) > maximumHeaderNameLen {
+			return nil, ErrInvalidTargetInput
+		}
+
+		normalizedHeaderValue := strings.TrimSpace(rawHeaderValue)
+		if len(normalizedHeaderValue) > maximumHeaderValueLen {
+			return nil, ErrInvalidTargetInput
+		}
+
+		normalizedHeaders[normalizedHeaderName] = normalizedHeaderValue
+	}
+
+	return normalizedHeaders, nil
 }
 
 func isValidTargetURL(rawURL string) bool {
